@@ -20,7 +20,7 @@ const fmt = (msLeft) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-export default function Game({ state, me, now, fx, preview, toast, onLeave }) {
+export default function Game({ state, me, now, fx, preview, toast, onLeave, initial }) {
   useTick();
   const players = useMemo(() => Object.fromEntries(state.players.map((p) => [p.id, p])), [state.players]);
   const meP = players[me];
@@ -29,11 +29,12 @@ export default function Game({ state, me, now, fx, preview, toast, onLeave }) {
   const left = state.deadlineAt ? state.deadlineAt - now() : null;
 
   // ---- 도전자의 이동 조작 ----
-  const [sel, setSel] = useState(null); // {from, count}
-  const [dest, setDest] = useState(null);
-  const [flip, setFlip] = useState(false);
+  const [sel, setSel] = useState(initial?.sel ?? null); // {from, count}
+  const [dest, setDest] = useState(initial?.dest ?? null);
+  const [flip, setFlip] = useState(initial?.flip ?? false);
   const reset = () => { setSel(null); setDest(null); setFlip(false); };
-  useEffect(reset, [state.phase, ch?.used, state.round]);
+  const mounted = useRef(false);
+  useEffect(() => { if (mounted.current) reset(); mounted.current = true; }, [state.phase, ch?.used, state.round]);
   useEffect(() => {
     if (!myChallenge) return;
     socket.emit('preview', sel ? { ...sel, to: dest, flip: dest === sel.from ? true : flip } : null);
