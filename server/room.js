@@ -1,0 +1,428 @@
+// 방 하나의 게임 상태와 규칙 진행 (서버 권한). 클라이언트는 의도만 보내고, 모든 판정은 여기서 한다.
+import crypto from 'node:crypto';
+import {
+  validateMove, applyMove, findComplete, evalTower, randomStart, describeMove, DIFFICULTY,
+} from '../shared/game.js';
+import { solveInWorker } from './solverPool.js';
+
+const SCALE = Number(process.env.TIME_SCALE || 1); // 테스트에서 시간을 줄이는 배율
+const T = {
+  reveal: 3000,
+  buzz: 5 * 60_000,
+  bid: 2 * 60_000,
+  bidAllDone: 3000,
+  challenge: 2 * 60_000,
+  judge: 9000,
+  voidRound: 4000,
+  graceChallenger: 20_000,
+  graceOther: 60_000,
+  lobbyDrop: 60_000,
+};
+const ms = (k) => Math.max(50, Math.round(T[k] * SCALE));
+
+export const MAX_PLAYERS = 6;
+export const MAX_DECLARE = 12;
+
+export const PHASE = {
+  LOBBY: 'lobby', PREPARE: 'prepare', REVEAL: 'reveal', BUZZ: 'buzz', BID: 'bid',
+  CHALLENGE: 'challenge', JUDGE: 'judge', END: 'end',
+};
+
+const clampNick = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 12) || '플레이어';
+
+export class Room {
+  constructor(code, io) {
+    this.code = code;
+    this.io = io;
+    this.players = new Map(); // id → player
+    this.order = [];          // 입장 순서 (플레이어 번호)
+    this.hostId = null;
+    this.settings = { difficulty: 'normal', winScore: 7, roundCap: 20, showValue: false };
+    this.phase = PHASE.LOBBY;
+    this.round = 0;
+    this.stacks = null;
+    this.roundStart = null;
+    this.problem = null; // { target, floors, minMoves, solution, difficulty } — minMoves·solution은 판정 전 비공개
+    this.buzz = null;    // { pid, n }
+    this.bids = {};      // pid → n | 'pass'
+    this.lowest = null;  // { pid, n }
+    this.challenge = null; // { pid, limit, used, log: [] }
+    this.result = null;
+    this.final = null;
+    this.deadlineAt = null;
+    this.timer = null;
+    this.preview = null;
+    this.lastPreviewAt = 0;
+    this.seq = 0;
+    this.emptySince = null;
+  }
+
+  // ---------- 사람 ----------
+
+  addPlayer(nick) {
+    const id = crypto.randomUUID().slice(0, 8);
+    const token = crypto.randomBytes(16).toString('hex');
+    const active = this.order.filter((pid) => !this.players.get(pid).spectator).length;
+    const spectator = this.phase !== PHASE.LOBBY || active >= MAX_PLAYERS;
+    const p = {
+      id, token, nick: clampNick(nick), score: 0, fails: 0, wins: 0,
+      connected: false, socketId: null, spectator, dropTimer: null, num: this.order.length + 1,
+    };
+    this.players.set(id, p);
+    this.order.push(id);
+    if (!this.hostId) this.hostId = id;
+    return p;
+  }
+
+  attach(p, socket) {
+    if (p.socketId && p.socketId !== socket.id) {
+      // 중복 탭: 새 탭이 제어권을 가져가고, 이전 탭은 끊는다
+      const old = this.io.sockets.sockets.get(p.socketId);
+      if (old) { old.emit('kicked', { reason: 'other_tab' }); old.data.pid = null; old.leave(this.code); }
+    }
+    p.socketId = socket.id;
+    p.connected = true;
+    clearTimeout(p.dropTimer); p.dropTimer = null;
+    socket.join(this.code);
+    socket.data.room = this.code;
+    socket.data.pid = p.id;
+    this.emptySince = null;
+    this.broadcast();
+  }
+
+  detach(p) {
+    p.connected = false;
+    p.socketId = null;
+    clearTimeout(p.dropTimer);
+    if (this.phase === PHASE.LOBBY || this.phase === PHASE.END) {
+      p.dropTimer = setTimeout(() => this.removePlayer(p.id), ms('lobbyDrop'));
+    } else if (this.phase === PHASE.CHALLENGE && this.challenge?.pid === p.id) {
+      // 도전자: 20초 유예, 도전 타이머는 계속 흐른다
+      p.dropTimer = setTimeout(() => {
+        if (!p.connected && this.phase === PHASE.CHALLENGE && this.challenge?.pid === p.id) this.judge(false, 'disconnect');
+      }, ms('graceChallenger'));
+    } else {
+      if (this.phase === PHASE.BID && this.bids[p.id] === undefined) this.bids[p.id] = 'pass';
+      this.checkBidsDone();
+      p.dropTimer = setTimeout(() => { if (!p.connected && this.phase === PHASE.LOBBY) this.removePlayer(p.id); }, ms('graceOther'));
+    }
+    if (this.hostId === p.id) this.reassignHost();
+    if (![...this.players.values()].some((x) => x.connected)) this.emptySince = Date.now();
+    this.broadcast();
+  }
+
+  removePlayer(pid) {
+    const p = this.players.get(pid);
+    if (!p || p.connected) return;
+    this.players.delete(pid);
+    this.order = this.order.filter((x) => x !== pid);
+    if (this.hostId === pid) this.reassignHost();
+    this.broadcast();
+  }
+
+  reassignHost() {
+    const next = this.order.map((id) => this.players.get(id)).find((x) => x.connected);
+    if (next) this.hostId = next.id;
+  }
+
+  activePlayers() {
+    return this.order.map((id) => this.players.get(id)).filter((p) => !p.spectator);
+  }
+
+  // ---------- 설정과 시작 ----------
+
+  updateSettings(pid, s) {
+    if (pid !== this.hostId) return 'not_host';
+    if (this.phase !== PHASE.LOBBY && this.phase !== PHASE.END) return 'bad_phase';
+    if (s.difficulty in DIFFICULTY) this.settings.difficulty = s.difficulty;
+    if ([5, 7, 10].includes(s.winScore)) this.settings.winScore = s.winScore;
+    if ([0, 10, 20, 30].includes(s.roundCap)) this.settings.roundCap = s.roundCap;
+    if (typeof s.showValue === 'boolean') this.settings.showValue = s.showValue;
+    this.broadcast();
+    return null;
+  }
+
+  start(pid) {
+    if (pid !== this.hostId) return 'not_host';
+    if (this.phase !== PHASE.LOBBY && this.phase !== PHASE.END) return 'bad_phase';
+    // 관전자를 플레이어로 (최대 6명)
+    let n = 0;
+    for (const id of this.order) {
+      const p = this.players.get(id);
+      p.spectator = !(p.connected && n < MAX_PLAYERS);
+      if (!p.spectator) n++;
+      p.score = 0; p.fails = 0; p.wins = 0;
+    }
+    if (n < 2) return 'need_two';
+    this.round = 0;
+    this.final = null;
+    this.stacks = randomStart();
+    this.nextRound();
+    return null;
+  }
+
+  setPhase(phase, dur) {
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.phase = phase;
+    this.deadlineAt = dur ? Date.now() + dur : null;
+    this.preview = null;
+  }
+
+  after(dur, fn) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(fn, dur);
+  }
+
+  async nextRound() {
+    const cap = this.settings.roundCap;
+    if (cap && this.round >= cap) return this.endGame('round_cap');
+    this.round++;
+    this.buzz = null; this.bids = {}; this.lowest = null; this.challenge = null; this.result = null;
+    this.problem = null;
+    this.setPhase(PHASE.PREPARE);
+    this.broadcast();
+    const token = ++this.seq;
+    let prob = null;
+    try {
+      prob = await solveInWorker(this.stacks, this.settings.difficulty);
+      if (!prob) { this.stacks = randomStart(); prob = await solveInWorker(this.stacks, this.settings.difficulty); }
+    } catch (e) {
+      console.error('solver failed', e);
+    }
+    if (token !== this.seq || this.phase !== PHASE.PREPARE) return; // 그 사이 방이 바뀜
+    if (!prob) { this.stacks = randomStart(); return this.nextRound(); }
+    this.problem = prob;
+    this.roundStart = this.stacks.map((s) => s.slice());
+    this.setPhase(PHASE.REVEAL, ms('reveal'));
+    this.broadcast();
+    this.after(ms('reveal'), () => {
+      this.setPhase(PHASE.BUZZ, ms('buzz'));
+      this.broadcast();
+      this.after(ms('buzz'), () => this.voidRound());
+    });
+  }
+
+  voidRound() {
+    this.result = { void: true, minMoves: this.problem.minMoves, solution: this.describeSolution() };
+    this.setPhase(PHASE.JUDGE, ms('voidRound'));
+    this.broadcast();
+    this.after(ms('voidRound'), () => this.nextRound());
+  }
+
+  // ---------- 버저와 입찰 ----------
+
+  canPlay(pid) {
+    const p = this.players.get(pid);
+    return p && !p.spectator;
+  }
+
+  doBuzz(pid, n) {
+    if (this.phase !== PHASE.BUZZ) return 'bad_phase';
+    if (!this.canPlay(pid)) return 'spectator';
+    if (!Number.isInteger(n) || n < 1 || n > MAX_DECLARE) return 'bad_number';
+    this.buzz = { pid, n, at: Date.now() };
+    this.bids = { [pid]: n };
+    this.lowest = { pid, n };
+    for (const p of this.activePlayers()) if (!p.connected && p.id !== pid) this.bids[p.id] = 'pass';
+    this.io.to(this.code).emit('fx', { type: 'buzz', pid, n });
+    if (n === 1) { this.broadcast(); return this.startChallenge(); }
+    this.setPhase(PHASE.BID, ms('bid'));
+    this.broadcast();
+    this.after(ms('bid'), () => this.startChallenge());
+    this.checkBidsDone();
+    return null;
+  }
+
+  doBid(pid, n) {
+    if (this.phase !== PHASE.BID) return 'bad_phase';
+    if (!this.canPlay(pid)) return 'spectator';
+    if (this.bids[pid] !== undefined) return 'already_bid';
+    if (n === 'pass') {
+      this.bids[pid] = 'pass';
+    } else {
+      if (!Number.isInteger(n) || n < 1) return 'bad_number';
+      if (n >= this.lowest.n) return 'not_lower';
+      this.bids[pid] = n;
+      this.lowest = { pid, n };
+      this.io.to(this.code).emit('fx', { type: 'bid', pid, n });
+    }
+    this.broadcast();
+    this.checkBidsDone();
+    return null;
+  }
+
+  checkBidsDone() {
+    if (this.phase !== PHASE.BID || this.bidsClosing) return;
+    const waiting = this.activePlayers().filter((p) => this.bids[p.id] === undefined);
+    if (waiting.length === 0 || this.lowest.n === 1) {
+      this.bidsClosing = true;
+      this.deadlineAt = Math.min(this.deadlineAt, Date.now() + ms('bidAllDone'));
+      this.broadcast();
+      this.after(this.deadlineAt - Date.now(), () => this.startChallenge());
+    }
+  }
+
+  startChallenge() {
+    this.bidsClosing = false;
+    const { pid, n } = this.lowest;
+    this.challenge = { pid, limit: n, used: 0, log: [] };
+    this.setPhase(PHASE.CHALLENGE, ms('challenge'));
+    const p = this.players.get(pid);
+    if (p && !p.connected) {
+      clearTimeout(p.dropTimer);
+      p.dropTimer = setTimeout(() => {
+        if (!p.connected && this.phase === PHASE.CHALLENGE && this.challenge?.pid === pid) this.judge(false, 'disconnect');
+      }, ms('graceChallenger'));
+    }
+    this.broadcast();
+    this.after(ms('challenge'), () => this.judge(false, 'timeout'));
+  }
+
+  // ---------- 도전 ----------
+
+  doMove(pid, move) {
+    if (this.phase !== PHASE.CHALLENGE) return 'bad_phase';
+    if (this.challenge.pid !== pid) return 'not_challenger';
+    if (this.challenge.used >= this.challenge.limit) return 'no_moves_left';
+    const mv = move && {
+      from: move.from, to: move.to, count: move.count, flip: !!move.flip,
+    };
+    const err = validateMove(this.stacks, mv);
+    if (err) return err;
+    const text = describeMove(this.stacks, mv);
+    this.stacks = applyMove(this.stacks, mv);
+    this.challenge.used++;
+    this.challenge.log.push({ move: mv, text });
+    this.preview = null;
+    this.io.to(this.code).emit('fx', { type: 'move', move: mv, text });
+    const done = findComplete(this.stacks, this.problem.floors, this.problem.target);
+    if (done !== -1) return this.judge(true, 'complete', done), null;
+    if (this.challenge.used >= this.challenge.limit) return this.judge(false, 'out_of_moves'), null;
+    this.broadcast();
+    return null;
+  }
+
+  doPreview(pid, pv) {
+    if (this.phase !== PHASE.CHALLENGE || this.challenge.pid !== pid) return;
+    const now = Date.now();
+    if (now - this.lastPreviewAt < 100) return; // 초당 10회 제한
+    this.lastPreviewAt = now;
+    if (pv === null) this.preview = null;
+    else if (pv && [0, 1, 2, 3].includes(pv.from) && Number.isInteger(pv.count) && pv.count >= 1
+      && pv.count <= this.stacks[pv.from].length) {
+      this.preview = {
+        from: pv.from, count: pv.count, flip: !!pv.flip,
+        to: [0, 1, 2, 3].includes(pv.to) ? pv.to : null,
+      };
+    } else return;
+    this.io.to(this.code).volatile.emit('preview', this.preview);
+  }
+
+  giveUp(pid) {
+    if (this.phase !== PHASE.CHALLENGE || this.challenge.pid !== pid) return 'bad_phase';
+    this.judge(false, 'give_up');
+    return null;
+  }
+
+  describeSolution() {
+    let st = this.roundStart;
+    return this.problem.solution.map((m) => {
+      const t = describeMove(st, m);
+      st = applyMove(st, m);
+      return t;
+    });
+  }
+
+  judge(ok, reason, slot = -1) {
+    if (this.phase !== PHASE.CHALLENGE) return;
+    const c = this.challenge;
+    const p = this.players.get(c.pid);
+    if (p) {
+      if (ok) { p.score += 1; p.wins += 1; } else { p.score -= 1; p.fails += 1; }
+    }
+    const tower = slot >= 0 ? this.stacks[slot] : null;
+    this.result = {
+      ok, reason, pid: c.pid, declared: c.limit, used: c.used, slot,
+      value: tower ? evalTower(tower).value : null,
+      minMoves: this.problem.minMoves,
+      solution: this.describeSolution(),
+    };
+    this.setPhase(PHASE.JUDGE, ms('judge'));
+    this.broadcast();
+    const winner = this.activePlayers().some((x) => x.score >= this.settings.winScore);
+    this.after(ms('judge'), () => (winner ? this.endGame('win_score') : this.nextRound()));
+  }
+
+  endGame(reason) {
+    const ps = this.activePlayers();
+    const ranking = ps.slice().sort((a, b) => b.score - a.score || a.fails - b.fails || b.wins - a.wins)
+      .map((p) => ({ id: p.id, score: p.score, fails: p.fails }));
+    // 탈락: 최저점 → 그중 실패가 가장 많은 사람 → 그래도 같으면 공동 탈락
+    const minScore = Math.min(...ps.map((p) => p.score));
+    let low = ps.filter((p) => p.score === minScore);
+    const maxFails = Math.max(...low.map((p) => p.fails));
+    low = low.filter((p) => p.fails === maxFails);
+    this.final = { reason, ranking, eliminated: ps.length > 1 ? low.map((p) => p.id) : [] };
+    this.setPhase(PHASE.END);
+    this.broadcast();
+  }
+
+  backToLobby(pid) {
+    if (pid !== this.hostId) return 'not_host';
+    if (this.phase !== PHASE.END) return 'bad_phase';
+    this.setPhase(PHASE.LOBBY);
+    this.stacks = null;
+    this.problem = null;
+    this.final = null;
+    for (const p of this.players.values()) p.spectator = false;
+    this.broadcast();
+    return null;
+  }
+
+  // ---------- 공개 상태 ----------
+
+  publicState() {
+    const revealSolution = this.phase === PHASE.JUDGE || this.phase === PHASE.END;
+    return {
+      code: this.code,
+      phase: this.phase,
+      round: this.round,
+      hostId: this.hostId,
+      settings: this.settings,
+      serverNow: Date.now(),
+      deadlineAt: this.deadlineAt,
+      players: this.order.map((id) => {
+        const p = this.players.get(id);
+        return {
+          id: p.id, num: p.num, nick: p.nick, score: p.score, fails: p.fails,
+          connected: p.connected, spectator: p.spectator,
+        };
+      }),
+      stacks: this.stacks,
+      problem: this.problem && this.phase !== PHASE.PREPARE
+        ? { target: this.problem.target, floors: this.problem.floors, difficulty: this.problem.difficulty }
+        : null,
+      buzz: this.buzz && { pid: this.buzz.pid, n: this.buzz.n },
+      bids: this.phase === PHASE.BID || this.phase === PHASE.CHALLENGE ? this.bids : {},
+      lowest: this.lowest,
+      bidsClosing: !!this.bidsClosing,
+      challenge: this.challenge && {
+        pid: this.challenge.pid, limit: this.challenge.limit, used: this.challenge.used, log: this.challenge.log,
+      },
+      preview: this.preview,
+      result: revealSolution ? this.result : null,
+      final: this.final,
+    };
+  }
+
+  broadcast() {
+    this.io.to(this.code).emit('state', this.publicState());
+  }
+
+  dispose() {
+    clearTimeout(this.timer);
+    for (const p of this.players.values()) clearTimeout(p.dropTimer);
+    this.seq++;
+  }
+}

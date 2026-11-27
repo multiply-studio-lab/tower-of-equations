@@ -1,0 +1,28 @@
+{
+  "name": "tower-of-equations",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "수식의 탑 — 실시간 멀티플레이 웹 게임",
+  "scripts": {
+    "dev": "concurrently -k \"node --watch server/index.js\" \"vite client\"",
+    "build": "vite build client",
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "socket.io": "^4.8.4",
+    "@vitejs/plugin-react": "^4.7.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "socket.io-client": "^4.8.4",
+    "vite": "^5.4.21"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}

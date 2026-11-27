@@ -1,0 +1,427 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { call, socket, errText } from './net.js';
+import { Block } from './Block.jsx';
+import { evalTower, evalSteps, blockLabel, DIFFICULTY } from '../../shared/game.js';
+
+const PHASE_LABEL = {
+  prepare: '문제 준비 중', reveal: '문제 공개', buzz: '버저 대기', bid: '입찰', challenge: '도전', judge: '판정', end: '게임 종료',
+};
+const REASON = {
+  complete: '완성!', out_of_moves: '선언한 횟수를 다 썼어요', timeout: '시간 초과', give_up: '포기', disconnect: '연결이 끊겼어요',
+};
+
+function useTick(ms = 250) {
+  const [, set] = useState(0);
+  useEffect(() => { const t = setInterval(() => set((x) => x + 1), ms); return () => clearInterval(t); }, [ms]);
+}
+
+const fmt = (msLeft) => {
+  const s = Math.max(0, Math.ceil(msLeft / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+export default function Game({ state, me, now, fx, preview, toast, onLeave }) {
+  useTick();
+  const players = useMemo(() => Object.fromEntries(state.players.map((p) => [p.id, p])), [state.players]);
+  const meP = players[me];
+  const ch = state.challenge;
+  const myChallenge = state.phase === 'challenge' && ch?.pid === me;
+  const left = state.deadlineAt ? state.deadlineAt - now() : null;
+
+  // ---- 도전자의 이동 조작 ----
+  const [sel, setSel] = useState(null); // {from, count}
+  const [dest, setDest] = useState(null);
+  const [flip, setFlip] = useState(false);
+  const reset = () => { setSel(null); setDest(null); setFlip(false); };
+  useEffect(reset, [state.phase, ch?.used, state.round]);
+  useEffect(() => {
+    if (!myChallenge) return;
+    socket.emit('preview', sel ? { ...sel, to: dest, flip: dest === sel.from ? true : flip } : null);
+  }, [myChallenge, sel, dest, flip]);
+
+  const pickBlock = (col, idx) => {
+    if (!myChallenge) return;
+    if (!sel || (sel.from === col && dest === null)) {
+      if (sel && sel.from === col && sel.count === idx + 1) return reset();
+      setSel({ from: col, count: idx + 1 }); setDest(null); setFlip(false);
+      return;
+    }
+    pickColumn(col);
+  };
+  const pickColumn = (col) => {
+    if (!myChallenge || !sel) return;
+    if (col === sel.from) {
+      if (dest === col) { setDest(null); return; }
+      if (sel.count < 2) return reset();
+      setDest(col); setFlip(true);
+      return;
+    }
+    setDest(col);
+  };
+  const confirmMove = async () => {
+    if (!sel || dest === null) return;
+    const mv = { from: sel.from, count: sel.count, to: dest, flip: dest === sel.from ? true : flip };
+    reset();
+    const r = await call('move', mv);
+    if (r.error) toast(errText(r.error));
+  };
+
+  // 키보드: 1~4 자리, ↑↓ 개수, F 뒤집기, Enter 확정, Esc 취소, Space 버저
+  const keyRef = useRef();
+  keyRef.current = (e) => {
+    if (e.target.closest('input,textarea')) return;
+    const n = Number(e.key);
+    if (myChallenge) {
+      if (n >= 1 && n <= 4) {
+        const col = n - 1;
+        if (!sel) { if (state.stacks[col].length) setSel({ from: col, count: 1 }); } else pickColumn(col);
+      } else if (sel && dest === null && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        const max = state.stacks[sel.from].length;
+        setSel({ ...sel, count: Math.min(max, Math.max(1, sel.count + (e.key === 'ArrowDown' ? 1 : -1))) });
+      } else if (e.key === 'f' || e.key === 'F') { if (dest !== null && dest !== sel?.from) setFlip((v) => !v); }
+      else if (e.key === 'Enter') confirmMove();
+      else if (e.key === 'Escape') reset();
+    }
+  };
+  useEffect(() => {
+    const h = (e) => keyRef.current(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  // 관전 화면에서는 서버가 보내준 도전자의 선택 상태를 그린다
+  const view = myChallenge
+    ? (sel ? { ...sel, to: dest, flip: dest === sel?.from ? true : flip, mine: true } : null)
+    : (state.phase === 'challenge' && preview ? { ...preview, mine: false } : null);
+
+  const showValues = state.settings.showValue || state.phase === 'judge' || state.phase === 'end';
+  const resultSlot = state.phase === 'judge' && state.result?.ok ? state.result.slot : -1;
+
+  return (
+    <main className="game">
+      <TopBar state={state} left={left} onLeave={onLeave} />
+      <PlayerStrip state={state} me={me} />
+      <Board stacks={state.stacks} view={view} onBlock={pickBlock} onColumn={pickColumn}
+        interactive={myChallenge} showValues={showValues} highlight={resultSlot} floors={state.problem?.floors} />
+      <ActionBar state={state} me={me} meP={meP} players={players} left={left} toast={toast}
+        sel={sel} dest={dest} flip={flip} setFlip={setFlip} setDest={setDest} reset={reset} confirmMove={confirmMove} />
+      {state.phase === 'judge' && state.result && <ResultSheet state={state} players={players} />}
+      {state.phase === 'end' && <EndSheet state={state} me={me} players={players} toast={toast} onLeave={onLeave} />}
+      {state.phase === 'reveal' && state.problem && <Reveal problem={state.problem} round={state.round} />}
+      <FxLayer fx={fx} players={players} />
+      <Announcer state={state} players={players} />
+    </main>
+  );
+}
+
+function TopBar({ state, left, onLeave }) {
+  const p = state.problem;
+  const urgent = left !== null && left < 30_000 && ['buzz', 'bid', 'challenge'].includes(state.phase);
+  return (
+    <header className="topbar">
+      <div className="round-box">
+        <div className="round-title">Round {state.round}</div>
+        <div className="target-row">
+          <div className="tcell"><small>타깃 넘버</small><b>{p ? p.target : '—'}</b></div>
+          <div className="tcell"><small>목표 층수</small><b>{p ? <>{p.floors}<em>층</em></> : '—'}</b></div>
+        </div>
+      </div>
+      <div className="topbar-side">
+        <button className="btn ghost small" onClick={() => { if (confirm('게임에서 나갈까요? 점수는 유지된 채 자리를 비워요.')) onLeave(); }}>나가기</button>
+        <div className={`timer ${urgent ? 'urgent' : ''}`} role="timer" aria-live="off">
+          <small>{PHASE_LABEL[state.phase]}</small>
+          <b>{left !== null && ['buzz', 'bid', 'challenge'].includes(state.phase) ? fmt(left) : ''}</b>
+        </div>
+        {p && <div className="diff">{DIFFICULTY[p.difficulty]?.label}</div>}
+      </div>
+    </header>
+  );
+}
+
+function PlayerStrip({ state, me }) {
+  const players = state.players.filter((p) => !p.spectator);
+  const spect = state.players.filter((p) => p.spectator).length;
+  return (
+    <div className="pstrip" role="list" aria-label="점수판">
+      {players.map((p) => {
+        let status = '';
+        const bid = state.bids?.[p.id];
+        if (state.buzz?.pid === p.id && ['bid', 'challenge'].includes(state.phase)) status = `버저 ${state.buzz.n}수`;
+        else if (state.phase === 'bid') status = bid === 'pass' ? '패스' : bid ? `${bid}수` : '고민 중';
+        else if (state.phase === 'challenge' && bid && bid !== 'pass') status = `${bid}수`;
+        const chall = state.challenge?.pid === p.id && state.phase === 'challenge';
+        const lowest = state.lowest?.pid === p.id && state.phase === 'bid';
+        return (
+          <div key={p.id} role="listitem" className={`pchip ${chall ? 'chall' : ''} ${lowest ? 'lowest' : ''} ${p.connected ? '' : 'off'} ${p.id === me ? 'me' : ''}`}>
+            <span className="pnum">P{p.num}</span>
+            <span className="pnick">{p.nick}{p.id === me ? ' (나)' : ''}</span>
+            <span className="pscore">{p.score}</span>
+            {status && <span className="pstatus">{status}</span>}
+            {!p.connected && <span className="pstatus">끊김</span>}
+          </div>
+        );
+      })}
+      {spect > 0 && <div className="pchip spect">관전 {spect}</div>}
+    </div>
+  );
+}
+
+function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highlight, floors }) {
+  if (!stacks) return <div className="board empty">탑을 쌓는 중…</div>;
+  // 보여줄 각 자리: {blocks:[{id, ghost, lifted}], dim}
+  const cols = stacks.map((s) => s.map((id) => ({ id })));
+  if (view) {
+    const { from, count, to, flip } = view;
+    if (to === null || to === undefined) {
+      for (let i = 0; i < count; i++) if (cols[from][i]) cols[from][i].lifted = true;
+    } else {
+      const seg = stacks[from].slice(0, count);
+      const placed = (flip ? seg.slice().reverse() : seg).map((id) => ({ id, ghost: true }));
+      if (from === to) cols[from] = placed.concat(stacks[from].slice(count).map((id) => ({ id })));
+      else {
+        cols[from] = stacks[from].slice(count).map((id) => ({ id }));
+        cols[to] = placed.concat(stacks[to].map((id) => ({ id })));
+      }
+    }
+  }
+  return (
+    <div className={`board ${interactive ? 'interactive' : ''}`}>
+      {cols.map((col, i) => {
+        const real = stacks[i];
+        const ev = showValues ? evalTower(real) : null;
+        const isDest = view && view.to === i;
+        const isFrom = view && view.from === i;
+        return (
+          <div key={i} className={`column ${isDest ? 'dest' : ''} ${isFrom ? 'from' : ''} ${highlight === i ? 'win' : ''}`}
+            onClick={() => onColumn(i)}
+            aria-label={`자리 ${i + 1}: 위에서부터 ${real.map(blockLabel).join(', ') || '비어 있음'}`}>
+            <div className="stack">
+              {col.map((b, k) => (
+                <Block key={`${b.id}-${b.ghost ? 'g' : ''}`} id={b.id}
+                  className={`${b.lifted ? 'lifted' : ''} ${b.ghost ? 'ghost' : ''}`}
+                  role={interactive ? 'button' : undefined}
+                  onClick={(e) => { e.stopPropagation(); if (b.ghost) onColumn(i); else onBlock(i, k); }} />
+              ))}
+            </div>
+            <div className="base" aria-label={`자리 ${i + 1}${ev?.valid ? `, 값 ${ev.value}` : ''}`}>
+              <span className="slotnum">{i + 1}</span>
+              <span className="eq">= {ev?.valid ? ev.value : ''}</span>
+              <span className="h">{real.length}층</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Stepper({ value, min, max, onChange }) {
+  return (
+    <div className="stepper" role="group" aria-label="이동 횟수">
+      <button className="btn round" aria-label="줄이기" disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <output aria-live="polite"><b>{value}</b><small>수</small></output>
+      <button className="btn round" aria-label="늘리기" disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+    </div>
+  );
+}
+
+function ActionBar({ state, me, meP, players, left, toast, sel, dest, flip, setFlip, setDest, reset, confirmMove }) {
+  const [n, setN] = useState(6);
+  const [bidN, setBidN] = useState(1);
+  useEffect(() => { if (state.lowest) setBidN(Math.max(1, state.lowest.n - 1)); }, [state.lowest?.n]);
+  const spectator = !meP || meP.spectator;
+  const act = async (ev, d) => { const r = await call(ev, d); if (r.error) toast(errText(r.error)); };
+
+  // 버저 단계 Space 키
+  useEffect(() => {
+    const h = (e) => {
+      if (e.code === 'Space' && state.phase === 'buzz' && !spectator && !e.target.closest('input,button')) { e.preventDefault(); act('buzz', { n }); }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+
+  let body;
+  switch (state.phase) {
+    case 'prepare':
+      body = <p className="msg">다음 문제를 만드는 중… <small>(풀 수 있는 문제만 냅니다)</small></p>;
+      break;
+    case 'reveal':
+      body = <p className="msg">문제 공개!</p>;
+      break;
+    case 'buzz':
+      body = spectator ? <p className="msg">관전 중 — 버저를 기다리고 있어요</p> : (
+        <div className="buzz-row">
+          <Stepper value={n} min={1} max={12} onChange={setN} />
+          <button className="buzzer" onClick={() => act('buzz', { n })}>
+            <b>BUZZ</b><small>{n}수로 된다!</small>
+          </button>
+        </div>
+      );
+      break;
+    case 'bid': {
+      const low = state.lowest;
+      const mine = state.bids?.[me];
+      const lowP = players[low.pid];
+      const head = <p className="msg">현재 최저 <b className="big">{low.n}수</b> · P{lowP?.num} {lowP?.nick}{state.bidsClosing ? ' — 곧 도전 시작' : ''}</p>;
+      if (spectator || mine !== undefined || low.n <= 1) body = <>{head}<p className="sub">{mine === 'pass' ? '패스했어요.' : mine ? '입찰 완료. 다른 사람을 기다리는 중…' : ''}</p></>;
+      else body = (
+        <>
+          {head}
+          <div className="bid-row">
+            <Stepper value={bidN} min={1} max={low.n - 1} onChange={setBidN} />
+            <button className="btn primary" onClick={() => act('bid', { n: bidN })}>{bidN}수 입찰</button>
+            <button className="btn" onClick={() => act('pass')}>패스</button>
+          </div>
+        </>
+      );
+      break;
+    }
+    case 'challenge': {
+      const ch = state.challenge;
+      const cp = players[ch.pid];
+      const dots = Array.from({ length: ch.limit }, (_, i) => (
+        <i key={i} className={i < ch.used ? 'used' : i === ch.limit - 1 ? 'last' : ''} />
+      ));
+      const counter = <div className="moves" aria-label={`최대 ${ch.limit}수 중 ${ch.used}수 사용`}>{dots}<span>최대 {ch.limit}수 · {ch.used} 사용</span></div>;
+      if (ch.pid === me) {
+        const canInplace = sel && dest === null && sel.count >= 2;
+        body = (
+          <>
+            {counter}
+            {!sel && <p className="msg">옮길 블록을 누르세요. 그 블록부터 맨 위까지 함께 들립니다.</p>}
+            {sel && dest === null && <p className="msg">{sel.count}개를 들었어요. 놓을 자리를 누르세요.</p>}
+            {sel && dest !== null && <p className="msg">{dest === sel.from ? '제자리 뒤집기' : `자리${sel.from + 1} → 자리${dest + 1}`} · 확정하면 1수</p>}
+            <div className="move-row">
+              {canInplace && <button className="btn" onClick={() => setDest(sel.from)}>제자리 뒤집기</button>}
+              {sel && dest !== null && dest !== sel.from && (
+                <button className={`btn toggle ${flip ? 'on' : ''}`} aria-pressed={flip} onClick={() => setFlip(!flip)}>⇅ 뒤집기 {flip ? '켬' : '끔'}</button>
+              )}
+              {sel && <button className="btn" onClick={reset}>취소</button>}
+              <button className="btn primary" disabled={!sel || dest === null} onClick={confirmMove}>확정</button>
+              {!sel && <button className="btn ghost small" onClick={() => { if (confirm('포기하면 −1점이에요. 포기할까요?')) act('giveUp'); }}>포기</button>}
+            </div>
+          </>
+        );
+      } else {
+        body = (
+          <>
+            <p className="msg">P{cp?.num} <b>{cp?.nick}</b> 도전 중 {cp && !cp.connected ? '(연결 끊김 — 20초 기다려요)' : ''}</p>
+            {counter}
+            <ol className="movelog">{ch.log.map((l, i) => <li key={i}>{l.text}</li>)}</ol>
+          </>
+        );
+      }
+      break;
+    }
+    default:
+      body = null;
+  }
+  return <section className="actionbar" aria-label="행동">{body}</section>;
+}
+
+function Reveal({ problem, round }) {
+  return (
+    <div className="reveal" aria-hidden="true">
+      <div className="reveal-card">
+        <small>Round {round}</small>
+        <div>타깃 넘버 <b>{problem.target}</b></div>
+        <div>목표 층수 <b>{problem.floors}층</b></div>
+      </div>
+    </div>
+  );
+}
+
+function ResultSheet({ state, players }) {
+  const r = state.result;
+  const p = players[r.pid];
+  const steps = r.ok && r.slot >= 0 ? evalSteps(state.stacks[r.slot]) : [];
+  return (
+    <div className={`sheet result ${r.void ? 'void' : r.ok ? 'ok' : 'fail'}`} role="dialog" aria-label="라운드 결과">
+      <h3>{r.void ? '무효 라운드' : r.ok ? '성공!' : '실패'}</h3>
+      {r.void
+        ? <p>아무도 버저를 누르지 않았어요. 탑은 그대로, 다음 문제로 넘어갑니다.</p>
+        : <p>P{p?.num} {p?.nick} · {r.declared}수 선언, {r.used}수 사용 · {REASON[r.reason]} <b className={r.ok ? 'delta-plus' : 'delta-minus'}>{r.ok ? '+1' : '−1'}</b></p>}
+      {steps.length > 0 && (
+        <div className="calc">
+          {steps.map((s, i) => (
+            <span key={i} style={{ animationDelay: `${i * 0.35}s` }}>
+              <Block id={s.id} className="mini" />
+              {i === steps.length - 1 && <b className="eqv">= {s.value}</b>}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="solution">
+        <b>최소 {r.minMoves}수</b> 해답 예시
+        <ol>{r.solution.map((t, i) => <li key={i}>{t}</li>)}</ol>
+      </div>
+    </div>
+  );
+}
+
+function EndSheet({ state, me, players, toast, onLeave }) {
+  const f = state.final;
+  const isHost = state.hostId === me;
+  const back = async () => { const r = await call('lobby'); if (r.error) toast(errText(r.error)); };
+  return (
+    <div className="sheet end" role="dialog" aria-label="최종 결과">
+      <h3>게임 종료</h3>
+      <p className="sub">{f.reason === 'round_cap' ? `라운드 상한(${state.settings.roundCap}) 도달` : `${state.settings.winScore}점 선착`}</p>
+      <ol className="ranking">
+        {f.ranking.map((r, i) => {
+          const p = players[r.id];
+          const out = f.eliminated.includes(r.id);
+          return (
+            <li key={r.id} className={`${out ? 'out' : ''} ${i === 0 ? 'first' : ''}`}>
+              <span className="rk">{i + 1}</span>
+              <span className="nm">P{p?.num} {p?.nick}{r.id === me ? ' (나)' : ''}</span>
+              <span className="sc">{r.score}점</span>
+              <small>실패 {r.fails}</small>
+              {out && <span className="tag danger">탈락</span>}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="end-actions">
+        {isHost ? <button className="btn primary" onClick={back}>대기실로 (다시 하기)</button> : <p className="sub">방장이 다음 판을 열 수 있어요.</p>}
+        <button className="btn ghost" onClick={onLeave}>나가기</button>
+      </div>
+    </div>
+  );
+}
+
+function FxLayer({ fx, players }) {
+  const [shown, setShown] = useState(null);
+  useEffect(() => {
+    if (!fx || (fx.type !== 'buzz' && fx.type !== 'bid')) return;
+    setShown(fx);
+    const t = setTimeout(() => setShown(null), 1400);
+    return () => clearTimeout(t);
+  }, [fx]);
+  if (!shown) return null;
+  const p = players[shown.pid];
+  return (
+    <div className={`fx ${shown.type}`} key={shown.key} aria-hidden="true">
+      <div className="fx-card">
+        <small>{shown.type === 'buzz' ? 'BUZZ!' : '더 적게!'}</small>
+        <b>P{p?.num} {p?.nick}</b>
+        <span>{shown.n}수!</span>
+      </div>
+    </div>
+  );
+}
+
+// 화면낭독기용 안내
+function Announcer({ state, players }) {
+  let text = PHASE_LABEL[state.phase] || '';
+  if (state.phase === 'buzz' && state.problem) text = `라운드 ${state.round}. 타깃 ${state.problem.target}, ${state.problem.floors}층. 버저 대기`;
+  if (state.phase === 'bid' && state.lowest) text = `입찰. 현재 최저 ${state.lowest.n}수, ${players[state.lowest.pid]?.nick}`;
+  if (state.phase === 'challenge' && state.challenge) {
+    const c = state.challenge;
+    text = `${players[c.pid]?.nick} 도전. ${c.used}수 사용, 최대 ${c.limit}수. ${c.log.at(-1)?.text || ''}`;
+  }
+  if (state.phase === 'judge' && state.result) text = state.result.void ? '무효 라운드' : state.result.ok ? '성공' : '실패';
+  return <div className="sr-only" aria-live="polite">{text}</div>;
+}
