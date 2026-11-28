@@ -340,3 +340,10 @@ details.rules summary { cursor: pointer; font-family: var(--kor); font-size: 1.0
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .fx { display: none; }
 }
+
+/* 규칙 안내 · 경고 */
+.rule-hint { flex-basis: 100%; margin: 0; text-align: center; font-size: .82rem; color: var(--ink-soft); }
+.rule-hint b { font-size: .78rem; padding: 0 .35rem; }
+.actionbar .msg.warn { color: #b56a00; background: #fff4d6; border-radius: 12px; padding: .4rem .6rem; }
+.tie-note { background: #fff4d6; color: #8a5200; border-radius: 12px; padding: .45rem .7rem; font-weight: 700; }
+.tag.reward { background: linear-gradient(#ffd75f, var(--times)); color: #6b4200; box-shadow: 0 2px 0 var(--times-edge); }

@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { call, socket, errText } from './net.js';
 import { Block } from './Block.jsx';
-import { evalTower, evalSteps, blockLabel, DIFFICULTY } from '../../shared/game.js';
+import { evalTower, evalSteps, blockLabel, DIFFICULTY, findComplete } from '../../shared/game.js';
 
 const PHASE_LABEL = {
   prepare: '문제 준비 중', reveal: '문제 공개', buzz: '버저 대기', bid: '입찰', challenge: '도전', judge: '판정', end: '게임 종료',
 };
 const REASON = {
-  complete: '완성!', out_of_moves: '선언한 횟수를 다 썼어요', timeout: '시간 초과', give_up: '포기', disconnect: '연결이 끊겼어요',
+  complete: '완성!', not_complete: '선언한 수를 다 썼지만 완성되지 않았어요', out_of_moves: '선언한 수를 다 썼어요',
+  timeout: '시간 초과', give_up: '포기', disconnect: '연결이 끊겼어요',
 };
 
 function useTick(ms = 250) {
@@ -268,6 +269,7 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, flip, setF
           <button className="buzzer" onClick={() => act('buzz', { n })}>
             <b>BUZZ</b><small>{n}수로 된다!</small>
           </button>
+          <p className="rule-hint">먼저 선언 · 정확히 {n}수로 완성하면 <b className="delta-plus">+1</b> 못 하면 <b className="delta-minus">−1</b></p>
         </div>
       );
       break;
@@ -275,7 +277,10 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, flip, setF
       const low = state.lowest;
       const mine = state.bids?.[me];
       const lowP = players[low.pid];
-      const head = <p className="msg">현재 최저 <b className="big">{low.n}수</b> · P{lowP?.num} {lowP?.nick}{state.bidsClosing ? ' — 곧 도전 시작' : ''}</p>;
+      const head = <>
+        <p className="msg">현재 최저 <b className="big">{low.n}수</b> · P{lowP?.num} {lowP?.nick}{state.bidsClosing ? ' — 곧 도전 시작' : ''}</p>
+        <p className="rule-hint">더 적은 수로 도전권을 뺏으면 성공 <b className="delta-plus">+2</b> 실패 <b className="delta-minus">−2</b> · 한 번만 부를 수 있어요</p>
+      </>;
       if (spectator || mine !== undefined || low.n <= 1) body = <>{head}<p className="sub">{mine === 'pass' ? '패스했어요.' : mine ? '입찰 완료. 다른 사람을 기다리는 중…' : ''}</p></>;
       else body = (
         <>
@@ -295,13 +300,17 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, flip, setF
       const dots = Array.from({ length: ch.limit }, (_, i) => (
         <i key={i} className={i < ch.used ? 'used' : i === ch.limit - 1 ? 'last' : ''} />
       ));
-      const counter = <div className="moves" aria-label={`최대 ${ch.limit}수 중 ${ch.used}수 사용`}>{dots}<span>최대 {ch.limit}수 · {ch.used} 사용</span></div>;
+      const stake = state.buzz && state.buzz.pid !== ch.pid ? 2 : 1;
+      const counter = <div className="moves" aria-label={`정확히 ${ch.limit}수 중 ${ch.used}수 사용, 걸린 점수 ${stake}점`}>{dots}<span>정확히 {ch.limit}수 · {ch.used} 사용 · ±{stake}점</span></div>;
+      const earlyDone = ch.pid === me && ch.used < ch.limit && state.problem
+        && findComplete(state.stacks, state.problem.floors, state.problem.target) !== -1;
       if (ch.pid === me) {
         const canInplace = sel && dest === null && sel.count >= 2;
         body = (
           <>
             {counter}
-            {!sel && <p className="msg">옮길 블록을 누르세요. 그 블록부터 맨 위까지 함께 들립니다.</p>}
+            {earlyDone && !sel && <p className="msg warn">완성 상태지만 아직 {ch.limit - ch.used}수가 남았어요. 정확히 {ch.limit}수째에 완성돼 있어야 성공!</p>}
+            {!earlyDone && !sel && <p className="msg">옮길 블록을 누르세요. 그 블록부터 맨 위까지 함께 들립니다.</p>}
             {sel && dest === null && <p className="msg">{sel.count}개를 들었어요. 놓을 자리를 누르세요.</p>}
             {sel && dest !== null && <p className="msg">{dest === sel.from ? '제자리 뒤집기' : `자리${sel.from + 1} → 자리${dest + 1}`} · 확정하면 1수</p>}
             <div className="move-row">
@@ -353,7 +362,8 @@ function ResultSheet({ state, players }) {
       <h3>{r.void ? '무효 라운드' : r.ok ? '성공!' : '실패'}</h3>
       {r.void
         ? <p>아무도 버저를 누르지 않았어요. 탑은 그대로, 다음 문제로 넘어갑니다.</p>
-        : <p>P{p?.num} {p?.nick} · {r.declared}수 선언, {r.used}수 사용 · {REASON[r.reason]} <b className={r.ok ? 'delta-plus' : 'delta-minus'}>{r.ok ? '+1' : '−1'}</b></p>}
+        : <p>P{p?.num} {p?.nick} · {r.stolen ? '반선언 ' : ''}{r.declared}수, {r.used}수 사용 · {REASON[r.reason]} <b className={r.ok ? 'delta-plus' : 'delta-minus'}>{r.delta > 0 ? `+${r.delta}` : `−${-r.delta}`}</b></p>}
+      {r.tieContinue && <p className="tie-note">{state.settings.winScore}점 도달! 하지만 최하위가 동률이라 게임을 계속합니다.</p>}
       {steps.length > 0 && (
         <div className="calc">
           {steps.map((s, i) => (
@@ -390,6 +400,7 @@ function EndSheet({ state, me, players, toast, onLeave }) {
               <span className="nm">P{p?.num} {p?.nick}{r.id === me ? ' (나)' : ''}</span>
               <span className="sc">{r.score}점</span>
               <small>실패 {r.fails}</small>
+              {i === 0 && f.reward && <span className="tag reward">피스 {f.reward.pieces}개</span>}
               {out && <span className="tag danger">탈락</span>}
             </li>
           );

@@ -62,15 +62,16 @@ const SCENES = {
     preview: { from: 2, count: 4, to: 1, flip: false },
   },
   'judge-ok': {
-    title: '판정 — 성공', game: S({
+    title: '판정 — 반선언 성공 (+2)', game: S({
       phase: 'judge', stacks: SOLVED, ...bidState, challenge: challenge('a', 3),
-      result: { ok: true, reason: 'complete', pid: 'a', declared: 3, used: 3, slot: 0, value: 4, minMoves: 3, solution },
+      players: players.map((p) => ({ ...p, score: { a: 7, b: 2, c: 2, d: 4 }[p.id] })),
+      result: { ok: true, reason: 'complete', pid: 'a', declared: 3, used: 3, slot: 0, value: 4, minMoves: 3, solution, stolen: true, delta: 2, tieContinue: true },
     }),
   },
   'judge-fail': {
     title: '판정 — 실패', game: S({
       phase: 'judge', stacks: AFTER1, ...bidState, challenge: challenge('c', 1),
-      result: { ok: false, reason: 'timeout', pid: 'c', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution },
+      result: { ok: false, reason: 'timeout', pid: 'c', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution, stolen: true, delta: -2 },
     }),
   },
   'judge-void': {
@@ -83,7 +84,7 @@ const SCENES = {
       final: {
         reason: 'win_score',
         ranking: [{ id: 'a', score: 7, fails: 1 }, { id: 'c', score: 4, fails: 2 }, { id: 'b', score: 2, fails: 0 }, { id: 'd', score: -1, fails: 3 }],
-        eliminated: ['d'],
+        eliminated: ['d'], reward: { pieces: 3 },
       },
     }),
   },

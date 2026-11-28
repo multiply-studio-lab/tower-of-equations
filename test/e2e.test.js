@@ -73,7 +73,8 @@ test('세 명이 방을 만들고 한 판: 버저 → 입찰 → 최저 입찰�
   const j = await waitState(a, (s) => s.phase === 'judge');
   assert.equal(j.result.ok, true);
   assert.equal(j.result.minMoves, sol.depth);
-  assert.equal(j.players.find((p) => p.id === rc.pid).score, 1);
+  assert.equal(j.players.find((p) => p.id === rc.pid).score, 2, '반선언으로 뺏어서 성공하면 +2');
+  assert.equal(j.result.stolen, true);
   assert.ok(j.result.solution.length === sol.depth);
 
   // 다음 라운드: 탑 상태 유지
@@ -88,7 +89,7 @@ test('세 명이 방을 만들고 한 판: 버저 → 입찰 → 최저 입찰�
   assert.ok(r.ok);
   const j2 = await waitState(a, (s) => s.phase === 'judge' && s.round === 2);
   if (!j2.result.ok) {
-    assert.equal(j2.result.reason, 'out_of_moves');
+    assert.equal(j2.result.reason, 'not_complete');
     assert.equal(j2.players.find((p) => p.id === rb.pid).score, -1);
   }
 

@@ -296,9 +296,11 @@ export class Room {
     this.challenge.log.push({ move: mv, text });
     this.preview = null;
     this.io.to(this.code).emit('fx', { type: 'move', move: mv, text });
-    const done = findComplete(this.stacks, this.problem.floors, this.problem.target);
-    if (done !== -1) return this.judge(true, 'complete', done), null;
-    if (this.challenge.used >= this.challenge.limit) return this.judge(false, 'out_of_moves'), null;
+    // 선언한 횟수와 정확히 같은 수를 다 썼을 때만 판정한다 (더 일찍 완성돼도 남은 수를 채워야 함)
+    if (this.challenge.used >= this.challenge.limit) {
+      const done = findComplete(this.stacks, this.problem.floors, this.problem.target);
+      return (done !== -1 ? this.judge(true, 'complete', done) : this.judge(false, 'not_complete')), null;
+    }
     this.broadcast();
     return null;
   }
@@ -338,32 +340,46 @@ export class Room {
     if (this.phase !== PHASE.CHALLENGE) return;
     const c = this.challenge;
     const p = this.players.get(c.pid);
+    // 첫 선언자(버저)가 그대로 도전하면 ±1, 2분 동안 더 낮은 횟수로 도전권을 뺏었으면 ±2
+    const stolen = this.buzz && this.buzz.pid !== c.pid;
+    const points = stolen ? 2 : 1;
     if (p) {
-      if (ok) { p.score += 1; p.wins += 1; } else { p.score -= 1; p.fails += 1; }
+      if (ok) { p.score += points; p.wins += 1; } else { p.score -= points; p.fails += 1; }
     }
     const tower = slot >= 0 ? this.stacks[slot] : null;
     this.result = {
-      ok, reason, pid: c.pid, declared: c.limit, used: c.used, slot,
+      ok, reason, pid: c.pid, declared: c.limit, used: c.used, slot, stolen, delta: ok ? points : -points,
       value: tower ? evalTower(tower).value : null,
       minMoves: this.problem.minMoves,
       solution: this.describeSolution(),
     };
+    const end = this.endCheck();
+    this.result.tieContinue = end === 'tie';
     this.setPhase(PHASE.JUDGE, ms('judge'));
     this.broadcast();
-    const winner = this.activePlayers().some((x) => x.score >= this.settings.winScore);
-    this.after(ms('judge'), () => (winner ? this.endGame('win_score') : this.nextRound()));
+    this.after(ms('judge'), () => (end === 'end' ? this.endGame('win_score') : this.nextRound()));
+  }
+
+  /** 'end' | 'tie'(목표 점수 도달했지만 최하위 동률 → 계속) | null */
+  endCheck() {
+    const ps = this.activePlayers();
+    if (!ps.some((x) => x.score >= this.settings.winScore)) return null;
+    if (ps.length < 2) return 'end';
+    const min = Math.min(...ps.map((x) => x.score));
+    return ps.filter((x) => x.score === min).length > 1 ? 'tie' : 'end';
   }
 
   endGame(reason) {
     const ps = this.activePlayers();
     const ranking = ps.slice().sort((a, b) => b.score - a.score || a.fails - b.fails || b.wins - a.wins)
       .map((p) => ({ id: p.id, score: p.score, fails: p.fails }));
-    // 탈락: 최저점 → 그중 실패가 가장 많은 사람 → 그래도 같으면 공동 탈락
+    // 탈락: 최저점 한 명 (7점 도달로 끝날 때는 endCheck가 동률이 아님을 보장).
+    // 라운드 상한으로 끝날 때만 동률이 남을 수 있어서: 실패가 더 많은 사람 → 그래도 같으면 공동 탈락
     const minScore = Math.min(...ps.map((p) => p.score));
     let low = ps.filter((p) => p.score === minScore);
     const maxFails = Math.max(...low.map((p) => p.fails));
     low = low.filter((p) => p.fails === maxFails);
-    this.final = { reason, ranking, eliminated: ps.length > 1 ? low.map((p) => p.id) : [] };
+    this.final = { reason, ranking, eliminated: ps.length > 1 ? low.map((p) => p.id) : [], reward: { pieces: 3 } };
     this.setPhase(PHASE.END);
     this.broadcast();
   }
