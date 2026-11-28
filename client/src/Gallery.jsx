@@ -4,6 +4,9 @@ import { createRoot } from 'react-dom/client';
 import Landing from './Landing.jsx';
 import Lobby from './Lobby.jsx';
 import Game from './Game.jsx';
+import '@fontsource/jua/400.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
 import './styles.css';
 
 const NOW = 1_000_000_000_000;

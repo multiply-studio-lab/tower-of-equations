@@ -105,10 +105,10 @@ export default function Game({ state, me, now, fx, preview, toast, onLeave, init
       <PlayerStrip state={state} me={me} />
       <Board stacks={state.stacks} view={view} onBlock={pickBlock} onColumn={pickColumn}
         interactive={myChallenge} showValues={showValues} highlight={resultSlot} floors={state.problem?.floors} />
-      <ActionBar state={state} me={me} meP={meP} players={players} left={left} toast={toast}
-        sel={sel} dest={dest} flip={flip} setFlip={setFlip} setDest={setDest} reset={reset} confirmMove={confirmMove} />
-      {state.phase === 'judge' && state.result && <ResultSheet state={state} players={players} />}
-      {state.phase === 'end' && <EndSheet state={state} me={me} players={players} toast={toast} onLeave={onLeave} />}
+      {state.phase === 'judge' && state.result ? <ResultSheet state={state} players={players} />
+        : state.phase === 'end' ? <EndSheet state={state} me={me} players={players} toast={toast} onLeave={onLeave} />
+          : <ActionBar state={state} me={me} meP={meP} players={players} left={left} toast={toast}
+            sel={sel} dest={dest} flip={flip} setFlip={setFlip} setDest={setDest} reset={reset} confirmMove={confirmMove} />}
       {state.phase === 'reveal' && state.problem && <Reveal problem={state.problem} round={state.round} />}
       <FxLayer fx={fx} players={players} />
       <Announcer state={state} players={players} />
@@ -116,25 +116,34 @@ export default function Game({ state, me, now, fx, preview, toast, onLeave, init
   );
 }
 
+const DoorIcon = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="M10 16l-4-4 4-4" /><path d="M6 12h10" />
+  </svg>
+);
+
 function TopBar({ state, left, onLeave }) {
   const p = state.problem;
-  const urgent = left !== null && left < 30_000 && ['buzz', 'bid', 'challenge'].includes(state.phase);
+  const timed = left !== null && ['buzz', 'bid', 'challenge'].includes(state.phase);
+  const urgent = timed && left < 30_000;
   return (
     <header className="topbar">
-      <div className="round-box">
-        <div className="round-title">Round {state.round}</div>
-        <div className="target-row">
-          <div className="tcell"><small>타깃 넘버</small><b>{p ? p.target : '—'}</b></div>
-          <div className="tcell"><small>목표 층수</small><b>{p ? <>{p.floors}<em>층</em></> : '—'}</b></div>
+      <div className="topbar-row">
+        <button className="icon-btn" aria-label="나가기" onClick={() => { if (confirm('게임에서 나갈까요? 점수는 유지된 채 자리를 비워요.')) onLeave(); }}>
+          <DoorIcon />
+        </button>
+        <div className="hud-pill">
+          <div className="hud-seg"><small>ROUND</small><b>{state.round}</b></div>
+          <i aria-hidden="true" />
+          <div className="hud-seg target"><small>타깃 넘버</small><b>{p ? p.target : '—'}</b></div>
+          <i aria-hidden="true" />
+          <div className="hud-seg"><small>목표 층수</small><b>{p ? <>{p.floors}<em>층</em></> : '—'}</b></div>
         </div>
+        <div className="diff-badge">{p ? DIFFICULTY[p.difficulty]?.label : ''}</div>
       </div>
-      <div className="topbar-side">
-        <button className="btn ghost small" onClick={() => { if (confirm('게임에서 나갈까요? 점수는 유지된 채 자리를 비워요.')) onLeave(); }}>나가기</button>
-        <div className={`timer ${urgent ? 'urgent' : ''}`} role="timer" aria-live="off">
-          <small>{PHASE_LABEL[state.phase]}</small>
-          <b>{left !== null && ['buzz', 'bid', 'challenge'].includes(state.phase) ? fmt(left) : ''}</b>
-        </div>
-        {p && <div className="diff">{DIFFICULTY[p.difficulty]?.label}</div>}
+      <div className={`timer-tab ${urgent ? 'urgent' : ''}`} role="timer" aria-live="off">
+        <small>{PHASE_LABEL[state.phase]}</small>
+        {timed && <b>{fmt(left)}</b>}
       </div>
     </header>
   );
@@ -155,11 +164,12 @@ function PlayerStrip({ state, me }) {
         const lowest = state.lowest?.pid === p.id && state.phase === 'bid';
         return (
           <div key={p.id} role="listitem" className={`pchip ${chall ? 'chall' : ''} ${lowest ? 'lowest' : ''} ${p.connected ? '' : 'off'} ${p.id === me ? 'me' : ''}`}>
-            <span className="pnum">P{p.num}</span>
-            <span className="pnick">{p.nick}{p.id === me ? ' (나)' : ''}</span>
+            <span className={`avatar c${(p.num - 1) % 6}`}>P{p.num}</span>
+            <span className="pmeta">
+              <span className="pnick">{p.nick}</span>
+              <span className="pstatus">{!p.connected ? '끊김' : status || (p.id === me ? '나' : '\u00a0')}</span>
+            </span>
             <span className="pscore">{p.score}</span>
-            {status && <span className="pstatus">{status}</span>}
-            {!p.connected && <span className="pstatus">끊김</span>}
           </div>
         );
       })}
@@ -169,7 +179,7 @@ function PlayerStrip({ state, me }) {
 }
 
 function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highlight, floors }) {
-  if (!stacks) return <div className="board empty">탑을 쌓는 중…</div>;
+  if (!stacks) return <div className="tray"><div className="board empty">탑을 쌓는 중…</div></div>;
   // 보여줄 각 자리: {blocks:[{id, ghost, lifted}], dim}
   const cols = stacks.map((s) => s.map((id) => ({ id })));
   if (view) {
@@ -187,7 +197,7 @@ function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highl
     }
   }
   return (
-    <div className={`board ${interactive ? 'interactive' : ''}`}>
+    <div className="tray"><div className={`board ${interactive ? 'interactive' : ''}`}>
       {cols.map((col, i) => {
         const real = stacks[i];
         const ev = showValues ? evalTower(real) : null;
@@ -213,7 +223,7 @@ function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highl
           </div>
         );
       })}
-    </div>
+    </div></div>
   );
 }
 
