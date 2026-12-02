@@ -124,7 +124,8 @@ io.on('connection', (socket) => {
   });
   roomAction('settings', (r, pid, d) => r.updateSettings(pid, d || {}));
   roomAction('start', (r, pid) => r.start(pid));
-  roomAction('buzz', (r, pid, d) => r.doBuzz(pid, d?.n));
+  roomAction('buzz', (r, pid) => r.doBuzz(pid));
+  roomAction('declare', (r, pid, d) => r.doDeclare(pid, d?.n));
   roomAction('bid', (r, pid, d) => r.doBid(pid, d?.n));
   roomAction('pass', (r, pid) => r.doBid(pid, 'pass'));
   roomAction('move', (r, pid, d) => r.doMove(pid, d));

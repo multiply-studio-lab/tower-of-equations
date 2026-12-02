@@ -9,6 +9,7 @@ const SCALE = Number(process.env.TIME_SCALE || 1); // 테스트에서 시간을 
 const T = {
   reveal: 3000,
   buzz: 5 * 60_000,
+  declare: 2 * 60_000,
   bid: 2 * 60_000,
   bidAllDone: 3000,
   challenge: 2 * 60_000,
@@ -25,7 +26,7 @@ export const MAX_DECLARE = 12;
 
 export const PHASE = {
   LOBBY: 'lobby', PREPARE: 'prepare', REVEAL: 'reveal', BUZZ: 'buzz', BID: 'bid',
-  CHALLENGE: 'challenge', JUDGE: 'judge', END: 'end',
+  DECLARE: 'declare', CHALLENGE: 'challenge', JUDGE: 'judge', END: 'end',
 };
 
 const clampNick = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 12) || '플레이어';
@@ -235,15 +236,27 @@ export class Room {
     return p && !p.spectator;
   }
 
-  doBuzz(pid, n) {
+  // 버저: 누르는 순간 5분이 끝나고, 누른 사람은 2분 안에 몇 수로 할지 정한다 (못 정하면 −1)
+  doBuzz(pid) {
     if (this.phase !== PHASE.BUZZ) return 'bad_phase';
     if (!this.canPlay(pid)) return 'spectator';
+    this.buzz = { pid, n: null, at: Date.now() };
+    this.io.to(this.code).emit('fx', { type: 'buzz', pid });
+    this.setPhase(PHASE.DECLARE, ms('declare'));
+    this.broadcast();
+    this.after(ms('declare'), () => this.declareTimeout());
+    return null;
+  }
+
+  doDeclare(pid, n) {
+    if (this.phase !== PHASE.DECLARE) return 'bad_phase';
+    if (this.buzz?.pid !== pid) return 'not_buzzer';
     if (!Number.isInteger(n) || n < 1 || n > MAX_DECLARE) return 'bad_number';
-    this.buzz = { pid, n, at: Date.now() };
+    this.buzz.n = n;
     this.bids = { [pid]: n };
     this.lowest = { pid, n };
     for (const p of this.activePlayers()) if (!p.connected && p.id !== pid) this.bids[p.id] = 'pass';
-    this.io.to(this.code).emit('fx', { type: 'buzz', pid, n });
+    this.io.to(this.code).emit('fx', { type: 'declare', pid, n });
     if (n === 1 || this.activePlayers().length === 1) { this.broadcast(); return this.startChallenge(); }
     this.setPhase(PHASE.BID, ms('bid'));
     this.broadcast();
@@ -251,6 +264,14 @@ export class Room {
     this.checkBidsDone();
     return null;
   }
+
+  declareTimeout() {
+    if (this.phase !== PHASE.DECLARE) return;
+    // 버저를 누르고 2분 안에 수를 정하지 못함 → 첫 선언자 실패(−1)
+    this.challenge = { pid: this.buzz.pid, limit: null, used: 0, log: [] };
+    this.judge(false, 'no_declare');
+  }
+
 
   doBid(pid, n) {
     if (this.phase !== PHASE.BID) return 'bad_phase';
@@ -355,7 +376,7 @@ export class Room {
   }
 
   judge(ok, reason, slot = -1) {
-    if (this.phase !== PHASE.CHALLENGE) return;
+    if (this.phase !== PHASE.CHALLENGE && this.phase !== PHASE.DECLARE) return;
     const c = this.challenge;
     const p = this.players.get(c.pid);
     // 첫 선언자(버저)가 그대로 도전하면 ±1, 2분 동안 더 낮은 횟수로 도전권을 뺏었으면 ±2

@@ -51,7 +51,9 @@ const SCENES = {
   prepare: { title: '문제 준비 중', game: S({ phase: 'prepare', problem: null }) },
   reveal: { title: '문제 공개', game: S({ phase: 'reveal', deadlineAt: NOW + 2000 }) },
   buzz: { title: '버저 대기 (5분)', game: S({ phase: 'buzz', deadlineAt: NOW + 3 * 60_000 + 12_000 }) },
-  'buzz-fx': { title: '버저 연출', game: S({ phase: 'bid', deadlineAt: NOW + 118_000, buzz: { pid: 'b', n: 5 }, bids: { b: 5 }, lowest: { pid: 'b', n: 5 } }), fx: { type: 'buzz', pid: 'b', n: 5, key: 1 } },
+  'buzz-fx': { title: '버저 연출', game: S({ phase: 'declare', deadlineAt: NOW + 118_000, buzz: { pid: 'b', n: null } }), fx: { type: 'buzz', pid: 'b', key: 1 } },
+  declare: { title: '수 선언 (버저 누른 뒤 2분)', game: S({ phase: 'declare', deadlineAt: NOW + 97_000, buzz: { pid: 'a', n: null } }) },
+  'declare-watch': { title: '수 선언 — 다른 사람 화면', me: 'b', game: S({ phase: 'declare', deadlineAt: NOW + 97_000, buzz: { pid: 'a', n: null } }) },
   bid: { title: '입찰 (내 차례)', game: S({ phase: 'bid', deadlineAt: NOW + 74_000, ...bidState }) },
   'challenge-start': { title: '도전 — 시작', game: S({ phase: 'challenge', deadlineAt: NOW + 101_000, ...bidState, challenge: challenge('a', 0) }) },
   'challenge-lift': {

@@ -30,9 +30,11 @@ test('입찰: 엄격히 더 적어야 하고 1인 1회', () => {
   const [a, b, c] = r.order;
   r.phase = 'buzz';
   r.problem = { target: 1, floors: 3, minMoves: 1, solution: [] };
-  assert.equal(r.doBuzz(a, 13), 'bad_number');
-  assert.equal(r.doBuzz(a, 5), null);
-  assert.equal(r.doBuzz(b, 4), 'bad_phase', '버저는 한 명만');
+  assert.equal(r.doBuzz(a), null);
+  assert.equal(r.doDeclare(b, 5), 'not_buzzer', '버저 누른 사람만 선언');
+  assert.equal(r.doDeclare(a, 13), 'bad_number');
+  assert.equal(r.doDeclare(a, 5), null);
+  assert.equal(r.doBuzz(b), 'bad_phase', '버저는 한 명만');
   assert.equal(r.doBid(a, 3), 'already_bid', '선언자는 재입찰 불가');
   assert.equal(r.doBid(b, 5), 'not_lower');
   assert.equal(r.doBid(b, 4), null);
@@ -60,7 +62,7 @@ const SOL = [
 test('점수: 첫 선언자 ±1, 반선언으로 뺏은 사람 ±2', () => {
   let { r, a, b } = challengeRoom();
   r.phase = 'buzz';
-  r.doBuzz(a, 4); r.doBid(b, 3); r.startChallenge();
+  (r.doBuzz(a), r.doDeclare(a, 4)); r.doBid(b, 3); r.startChallenge();
   for (const m of SOL) assert.equal(r.doMove(b, m), null);
   assert.equal(r.result.ok, true);
   assert.equal(r.players.get(b).score, 2);
@@ -68,7 +70,7 @@ test('점수: 첫 선언자 ±1, 반선언으로 뺏은 사람 ±2', () => {
 
   ({ r, a, b } = challengeRoom());
   r.phase = 'buzz';
-  r.doBuzz(a, 4); r.doBid(b, 2); r.startChallenge();
+  (r.doBuzz(a), r.doDeclare(a, 4)); r.doBid(b, 2); r.startChallenge();
   r.doMove(b, SOL[0]); r.doMove(b, SOL[1]);
   assert.equal(r.result.ok, false);
   assert.equal(r.players.get(b).score, -2, '반선언 실패 −2');
@@ -76,7 +78,7 @@ test('점수: 첫 선언자 ±1, 반선언으로 뺏은 사람 ±2', () => {
 
   ({ r, a, b } = challengeRoom());
   r.phase = 'buzz';
-  r.doBuzz(a, 3); r.doBid(b, 'pass'); r.startChallenge();
+  (r.doBuzz(a), r.doDeclare(a, 3)); r.doBid(b, 'pass'); r.startChallenge();
   for (const m of SOL) r.doMove(a, m);
   assert.equal(r.players.get(a).score, 1, '첫 선언자 그대로 성공 +1');
   r.dispose();
@@ -85,7 +87,7 @@ test('점수: 첫 선언자 ±1, 반선언으로 뺏은 사람 ±2', () => {
 test('정확히 선언한 수: 더 일찍 완성돼도 남은 수를 채워야 판정', () => {
   const { r, a, b } = challengeRoom();
   r.phase = 'buzz';
-  r.doBuzz(a, 5); r.doBid(b, 'pass'); r.startChallenge();
+  (r.doBuzz(a), r.doDeclare(a, 5)); r.doBid(b, 'pass'); r.startChallenge();
   for (const m of SOL) r.doMove(a, m);
   assert.equal(r.phase, 'challenge', '3수째에 완성됐지만 5수 선언이라 계속');
   // 제자리 뒤집기 두 번으로 완성 상태 유지 (자리2 위 2개)
@@ -105,5 +107,18 @@ test('7점 도달해도 최하위가 동률이면 계속, 풀리면 종료', () 
   assert.equal(r.endCheck(), 'end');
   r.players.get(r.order[0]).score = 6;
   assert.equal(r.endCheck(), null);
+  r.dispose();
+});
+
+test('버저 후 2분 안에 수를 못 정하면 −1', () => {
+  const { r, a } = challengeRoom();
+  r.phase = 'buzz';
+  assert.equal(r.doBuzz(a), null);
+  assert.equal(r.phase, 'declare');
+  r.declareTimeout();
+  assert.equal(r.phase, 'judge');
+  assert.equal(r.result.ok, false);
+  assert.equal(r.result.reason, 'no_declare');
+  assert.equal(r.players.get(a).score, -1);
   r.dispose();
 });

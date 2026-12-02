@@ -56,8 +56,12 @@ test('세 명이 방을 만들고 한 판: 버저 → 입찰 → 최저 입찰�
   assert.ok(sol && sol.depth >= 1 && sol.depth <= 2);
 
   // 동시에 버저: 하나만 이긴다
-  const [x, y] = await Promise.all([call(b, 'buzz', { n: sol.depth + 3 }), call(a, 'buzz', { n: sol.depth + 4 })]);
+  const [x, y] = await Promise.all([call(b, 'buzz'), call(a, 'buzz')]);
   assert.equal([x, y].filter((r) => r.ok).length, 1);
+  const buzzer = x.ok ? b : a;
+  await waitState(c, (s) => s.phase === 'declare');
+  assert.equal((await call(c, 'declare', { n: 3 })).error, 'not_buzzer', '버저 누른 사람만 선언');
+  assert.ok((await call(buzzer, 'declare', { n: sol.depth + 3 })).ok);
   const bidSt = await waitState(c, (s) => s.phase === 'bid');
   const lowest = bidSt.lowest.n;
   assert.equal((await call(c, 'bid', { n: lowest })).error, 'not_lower', '같은 수는 불가');
@@ -82,7 +86,9 @@ test('세 명이 방을 만들고 한 판: 버저 → 입찰 → 최저 입찰�
   assert.deepEqual(next.stacks, j.stacks, '라운드가 바뀌어도 탑 유지');
 
   // 실패: 1수 선언 후 엉뚱한 이동 → 감점
-  assert.ok((await call(b, 'buzz', { n: 1 })).ok);
+  assert.ok((await call(b, 'buzz')).ok);
+  await waitState(b, (s) => s.phase === 'declare');
+  assert.ok((await call(b, 'declare', { n: 1 })).ok);
   await waitState(b, (s) => s.phase === 'challenge');
   const bad = next.stacks.findIndex((s) => s.length >= 2);
   const r = await call(b, 'move', { from: bad, count: 2, to: bad, flip: true });
@@ -122,7 +128,10 @@ test('도전자가 끊기고 돌아오지 않으면 실패 처리, 7점이면 �
   await call(a, 'settings', { difficulty: 'easy', winScore: 5 });
   await call(a, 'start');
   await waitState(a, (s) => s.phase === 'buzz');
-  await call(b, 'buzz', { n: 5 });
+  await call(b, 'buzz');
+  await waitState(a, (s) => s.phase === 'declare');
+  await call(b, 'declare', { n: 5 });
+  await waitState(a, (s) => s.phase === 'bid');
   await call(a, 'pass');
   await waitState(a, (s) => s.phase === 'challenge' && s.challenge.pid === rb.pid);
   b.disconnect();
@@ -136,12 +145,12 @@ test('도전자가 끊기고 돌아오지 않으면 실패 처리, 7점이면 �
 test('잘못된 입력은 거부', async () => {
   const a = client();
   assert.equal((await call(a, 'join', { code: 'ZZZZZZ', nick: 'x' })).error, 'no_room');
-  assert.equal((await call(a, 'buzz', { n: 3 })).error, 'not_in_room');
+  assert.equal((await call(a, 'buzz')).error, 'not_in_room');
   const ra = await call(a, 'create', { nick: '<b>해커</b>'.repeat(5) });
   assert.ok(ra.ok);
   assert.equal(a.state.players[0].nick.length <= 12, true);
   assert.equal((await call(a, 'start')).error, 'need_two');
-  assert.equal((await call(a, 'buzz', { n: 3 })).error, 'bad_phase');
+  assert.equal((await call(a, 'buzz')).error, 'bad_phase');
   a.disconnect();
 });
 
@@ -156,7 +165,9 @@ test('혼자 하기: 혼자 시작, 버저 후 바로 도전, 다른 사람은 �
   assert.ok((await call(a, 'start')).ok, '혼자서도 시작');
   const st = await waitState(a, (s) => s.phase === 'buzz');
   const sol = minMoves(st.stacks, st.problem.floors, st.problem.target);
-  assert.ok((await call(a, 'buzz', { n: sol.depth })).ok);
+  assert.ok((await call(a, 'buzz')).ok);
+  await waitState(a, (s) => s.phase === 'declare');
+  assert.ok((await call(a, 'declare', { n: sol.depth })).ok);
   const ch = await waitState(a, (s) => s.phase === 'challenge');
   assert.equal(ch.challenge.limit, sol.depth, '입찰 단계 없이 바로 도전');
   for (const m of sol.moves) assert.ok((await call(a, 'move', m)).ok);

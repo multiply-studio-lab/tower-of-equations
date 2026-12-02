@@ -4,11 +4,11 @@ import { Block } from './Block.jsx';
 import { evalTower, evalSteps, blockLabel, DIFFICULTY, findComplete } from '../../shared/game.js';
 
 const PHASE_LABEL = {
-  prepare: '문제 준비 중', reveal: '문제 공개', buzz: '버저 대기', bid: '입찰', challenge: '도전', judge: '판정', end: '게임 종료',
+  prepare: '문제 준비 중', reveal: '문제 공개', buzz: '버저 대기', declare: '수 선언', bid: '입찰', challenge: '도전', judge: '판정', end: '게임 종료',
 };
 const REASON = {
   complete: '완성!', not_complete: '선언한 수를 다 썼지만 완성되지 않았어요', out_of_moves: '선언한 수를 다 썼어요',
-  timeout: '시간 초과', give_up: '포기', disconnect: '연결이 끊겼어요',
+  timeout: '시간 초과', give_up: '포기', disconnect: '연결이 끊겼어요', no_declare: '2분 안에 몇 수로 할지 정하지 못했어요',
 };
 
 function useTick(ms = 250) {
@@ -125,7 +125,7 @@ const DoorIcon = () => (
 
 function TopBar({ state, left, onLeave }) {
   const p = state.problem;
-  const timed = left !== null && ['buzz', 'bid', 'challenge'].includes(state.phase);
+  const timed = left !== null && ['buzz', 'declare', 'bid', 'challenge'].includes(state.phase);
   const urgent = timed && left < 30_000;
   return (
     <header className="topbar">
@@ -158,7 +158,8 @@ function PlayerStrip({ state, me }) {
       {players.map((p) => {
         let status = '';
         const bid = state.bids?.[p.id];
-        if (state.buzz?.pid === p.id && ['bid', 'challenge'].includes(state.phase)) status = `버저 ${state.buzz.n}수`;
+        if (state.buzz?.pid === p.id && state.phase === 'declare') status = '수 고르는 중';
+        else if (state.buzz?.pid === p.id && ['bid', 'challenge'].includes(state.phase)) status = `버저 ${state.buzz.n}수`;
         else if (state.phase === 'bid') status = bid === 'pass' ? '패스' : bid ? `${bid}수` : '고민 중';
         else if (state.phase === 'challenge' && bid && bid !== 'pass') status = `${bid}수`;
         const chall = state.challenge?.pid === p.id && state.phase === 'challenge';
@@ -248,7 +249,7 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, flip, setF
   // 버저 단계 Space 키
   useEffect(() => {
     const h = (e) => {
-      if (e.code === 'Space' && state.phase === 'buzz' && !spectator && !e.target.closest('input,button')) { e.preventDefault(); act('buzz', { n }); }
+      if (e.code === 'Space' && state.phase === 'buzz' && !spectator && !e.target.closest('input,button')) { e.preventDefault(); act('buzz'); }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
@@ -265,14 +266,27 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, flip, setF
     case 'buzz':
       body = spectator ? <p className="msg">관전 중 — 버저를 기다리고 있어요</p> : (
         <div className="buzz-row">
-          <Stepper value={n} min={1} max={12} onChange={setN} />
-          <button className="buzzer" onClick={() => act('buzz', { n })}>
-            <b>BUZZ</b><small>{n}수로 된다!</small>
+          <button className="buzzer" onClick={() => act('buzz')}>
+            <b>BUZZ</b><small>풀었다!</small>
           </button>
-          <p className="rule-hint">먼저 선언 · 정확히 {n}수로 완성하면 <b className="delta-plus">+1</b> 못 하면 <b className="delta-minus">−1</b></p>
+          <p className="rule-hint">누르면 2분 안에 몇 수로 할지 정해요 · 못 정하면 <b className="delta-minus">−1</b></p>
         </div>
       );
       break;
+    case 'declare': {
+      const bp = players[state.buzz?.pid];
+      body = state.buzz?.pid === me ? (
+        <>
+          <p className="msg">몇 수로 도전할까요?</p>
+          <div className="bid-row">
+            <Stepper value={n} min={1} max={12} onChange={setN} />
+            <button className="btn primary" onClick={() => act('declare', { n })}>{n}수로 선언</button>
+          </div>
+          <p className="rule-hint">정확히 {n}수로 완성하면 <b className="delta-plus">+1</b> 못 하면 <b className="delta-minus">−1</b>{state.solo ? '' : ' · 선언 후 다른 사람들이 더 적은 수로 뺏을 수 있어요'}</p>
+        </>
+      ) : <p className="msg">P{bp?.num} <b>{bp?.nick}</b>님이 몇 수로 할지 정하는 중…</p>;
+      break;
+    }
     case 'bid': {
       const low = state.lowest;
       const mine = state.bids?.[me];
@@ -314,9 +328,9 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, flip, setF
             {sel && dest === null && <p className="msg">{sel.count}개를 들었어요. 놓을 자리를 누르세요.</p>}
             {sel && dest !== null && <p className="msg">{dest === sel.from ? '제자리 뒤집기' : `자리${sel.from + 1} → 자리${dest + 1}`} · 확정하면 1수</p>}
             <div className="move-row">
-              {canInplace && <button className="btn" onClick={() => setDest(sel.from)}>제자리 뒤집기</button>}
+              {canInplace && <button className="btn" aria-label="제자리에서 뒤집기" onClick={() => setDest(sel.from)}>뒤집기</button>}
               {sel && dest !== null && dest !== sel.from && (
-                <button className={`btn toggle ${flip ? 'on' : ''}`} aria-pressed={flip} onClick={() => setFlip(!flip)}>⇅ 뒤집기 {flip ? '켬' : '끔'}</button>
+                <button className={`btn toggle ${flip ? 'on' : ''}`} aria-pressed={flip} onClick={() => setFlip(!flip)}>뒤집기</button>
               )}
               {sel && <button className="btn" onClick={reset}>취소</button>}
               <button className="btn primary" disabled={!sel || dest === null} onClick={confirmMove}>확정</button>
@@ -362,7 +376,7 @@ function ResultSheet({ state, players }) {
       <h3>{r.void ? '무효 라운드' : r.ok ? '성공!' : '실패'}</h3>
       {r.void
         ? <p>아무도 버저를 누르지 않았어요. 탑은 그대로, 다음 문제로 넘어갑니다.</p>
-        : <p>P{p?.num} {p?.nick} · {r.stolen ? '반선언 ' : ''}{r.declared}수, {r.used}수 사용 · {REASON[r.reason]} <b className={r.ok ? 'delta-plus' : 'delta-minus'}>{r.delta > 0 ? `+${r.delta}` : `−${-r.delta}`}</b></p>}
+        : <p>P{p?.num} {p?.nick} · {r.declared == null ? '' : `${r.stolen ? '반선언 ' : ''}${r.declared}수, ${r.used}수 사용 · `}{REASON[r.reason]} <b className={r.ok ? 'delta-plus' : 'delta-minus'}>{r.delta > 0 ? `+${r.delta}` : `−${-r.delta}`}</b></p>}
       {r.tieContinue && <p className="tie-note">{state.settings.winScore}점 도달! 하지만 최하위가 동률이라 게임을 계속합니다.</p>}
       {steps.length > 0 && (
         <div className="calc">
@@ -417,7 +431,7 @@ function EndSheet({ state, me, players, toast, onLeave }) {
 function FxLayer({ fx, players }) {
   const [shown, setShown] = useState(null);
   useEffect(() => {
-    if (!fx || (fx.type !== 'buzz' && fx.type !== 'bid')) return;
+    if (!fx || !['buzz', 'declare', 'bid'].includes(fx.type)) return;
     setShown(fx);
     const t = setTimeout(() => setShown(null), 1400);
     return () => clearTimeout(t);
@@ -427,9 +441,9 @@ function FxLayer({ fx, players }) {
   return (
     <div className={`fx ${shown.type}`} key={shown.key} aria-hidden="true">
       <div className="fx-card">
-        <small>{shown.type === 'buzz' ? 'BUZZ!' : '더 적게!'}</small>
+        <small>{shown.type === 'buzz' ? 'BUZZ!' : shown.type === 'declare' ? '선언!' : '더 적게!'}</small>
         <b>P{p?.num} {p?.nick}</b>
-        <span>{shown.n}수!</span>
+        {shown.n ? <span>{shown.n}수!</span> : null}
       </div>
     </div>
   );
@@ -439,6 +453,7 @@ function FxLayer({ fx, players }) {
 function Announcer({ state, players }) {
   let text = PHASE_LABEL[state.phase] || '';
   if (state.phase === 'buzz' && state.problem) text = `라운드 ${state.round}. 타깃 ${state.problem.target}, ${state.problem.floors}층. 버저 대기`;
+  if (state.phase === 'declare' && state.buzz) text = `${players[state.buzz.pid]?.nick} 버저. 2분 안에 수 선언`;
   if (state.phase === 'bid' && state.lowest) text = `입찰. 현재 최저 ${state.lowest.n}수, ${players[state.lowest.pid]?.nick}`;
   if (state.phase === 'challenge' && state.challenge) {
     const c = state.challenge;

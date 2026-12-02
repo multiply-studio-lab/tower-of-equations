@@ -31,7 +31,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
       {state.solo && (
         <section className="card solo-card">
           <h3>혼자 연습하기</h3>
-          <p className="sub">버저로 횟수를 선언하면 입찰 없이 바로 도전합니다. 정확히 그 수로 완성하면 +1, 못 하면 −1. 목표 점수에 닿으면 끝나요.</p>
+          <p className="sub">버저를 누르고 2분 안에 횟수를 선언하면 입찰 없이 바로 도전합니다. 정확히 그 수로 완성하면 +1, 못 하면 −1. 목표 점수에 닿으면 끝나요.</p>
         </section>
       )}
 
