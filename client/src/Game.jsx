@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { call, socket, errText } from './net.js';
 import { Block } from './Block.jsx';
 import { evalTower, evalSteps, blockLabel, DIFFICULTY, findComplete } from '../../shared/game.js';
@@ -165,7 +165,7 @@ function PlayerStrip({ state, me }) {
         const chall = state.challenge?.pid === p.id && state.phase === 'challenge';
         const lowest = state.lowest?.pid === p.id && state.phase === 'bid';
         return (
-          <div key={p.id} role="listitem" className={`pchip ${chall ? 'chall' : ''} ${lowest ? 'lowest' : ''} ${p.connected ? '' : 'off'} ${p.id === me ? 'me' : ''}`}>
+          <div key={p.id} role="listitem" className={`pchip c${(p.num - 1) % 6} ${chall ? 'chall' : ''} ${lowest ? 'lowest' : ''} ${p.connected ? '' : 'off'} ${p.id === me ? 'me' : ''}`}>
             <span className={`avatar c${(p.num - 1) % 6}`}>P{p.num}</span>
             <span className="pmeta">
               <span className="pnick">{p.nick}</span>
@@ -180,8 +180,30 @@ function PlayerStrip({ state, me }) {
   );
 }
 
+/** 게임판 높이에 맞춰 블록 높이를 정한다: 가장 높은 탑이 화면 안에 다 들어오게 (스크롤 없음) */
+function useFitBlockHeight(trayRef, tallest) {
+  const [bh, setBh] = useState(34);
+  useLayoutEffect(() => {
+    const el = trayRef.current;
+    if (!el) return;
+    const fit = () => {
+      const avail = el.clientHeight - 22 /* 트레이 안쪽 여백 */ - 38 /* 아래 = 판 */ - 6 - 12 /* 들어 올림 */;
+      const n = Math.max(5, tallest);
+      setBh(Math.max(13, Math.min(40, Math.floor((avail - (n - 1) * 3) / n))));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [trayRef, tallest]);
+  return bh;
+}
+
 function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highlight, floors }) {
-  if (!stacks) return <div className="tray"><div className="board empty">탑을 쌓는 중…</div></div>;
+  const trayRef = useRef(null);
+  const tallest = stacks ? Math.max(...stacks.map((s) => s.length)) + (view && view.to != null && view.to !== view.from ? view.count : 0) : 5;
+  const bh = useFitBlockHeight(trayRef, tallest);
+  if (!stacks) return <div className="tray" ref={trayRef}><div className="board empty">탑을 쌓는 중…</div></div>;
   // 보여줄 각 자리: {blocks:[{id, ghost, lifted}], dim}
   const cols = stacks.map((s) => s.map((id) => ({ id })));
   if (view) {
@@ -199,7 +221,7 @@ function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highl
     }
   }
   return (
-    <div className="tray"><div className={`board ${interactive ? 'interactive' : ''}`}>
+    <div className="tray" ref={trayRef} style={{ '--block-h': `${bh}px` }}><div className={`board ${interactive ? 'interactive' : ''}`}>
       {cols.map((col, i) => {
         const real = stacks[i];
         const ev = showValues ? evalTower(real) : null;

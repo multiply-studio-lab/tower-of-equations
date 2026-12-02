@@ -30,45 +30,39 @@ export default function Lobby({ state, me, onLeave, toast }) {
       </header>
 
       {state.solo && (
-        <section className="card solo-card">
-          <h3>혼자 연습하기</h3>
-          <p className="sub">버저를 누르고 2분 안에 횟수를 선언하면 입찰 없이 바로 도전합니다. 정확히 그 수로 완성하면 +1, 못 하면 −1. 목표 점수에 닿으면 끝나요.</p>
-        </section>
+        <p className="solo-line">버저 → 2분 안에 수 선언 → 바로 도전 · 정확히 그 수로 완성하면 +1, 못 하면 −1</p>
       )}
 
-      {!state.solo && <section className="card code-card">
-        <div className="code-label">방 코드</div>
-        <div className="room-code" aria-label={`방 코드 ${state.code.split('').join(' ')}`}>{state.code}</div>
-        <button className="btn" onClick={copy}>{copied ? '복사됨!' : '초대 링크 공유'}</button>
-      </section>}
-
-      {!state.solo && <section className="card">
-        <h3>참가자 <small>{state.players.length}/6</small></h3>
-        <ul className="lobby-players">
+      {!state.solo && <section className="card room-card">
+        <div className="code-row">
+          <div>
+            <div className="code-label">방 코드</div>
+            <div className="room-code" aria-label={`방 코드 ${state.code.split('').join(' ')}`}>{state.code}</div>
+          </div>
+          <button className="btn" onClick={copy}>{copied ? '복사됨!' : '초대 공유'}</button>
+        </div>
+        <ul className="lobby-players" aria-label={`참가자 ${state.players.length}명, 최대 6명`}>
           {state.players.map((p) => (
-            <li key={p.id} className={p.connected ? '' : 'off'}>
-              <span className="pnum">P{p.num}</span>
+            <li key={p.id} className={`${p.connected ? '' : 'off'} ${p.id === me ? 'me' : ''}`}>
+              <span className={`avatar c${(p.num - 1) % 6}`}>P{p.num}</span>
               <span className="pnick">{p.nick}</span>
               {p.id === state.hostId && <span className="tag">방장</span>}
-              {p.id === me && <span className="tag me">나</span>}
-              {!p.connected && <span className="tag">연결 끊김</span>}
             </li>
           ))}
         </ul>
       </section>}
 
       <section className="card settings">
-        <h3>설정 {!isHost && <small>방장만 바꿀 수 있어요</small>}</h3>
+        {!isHost && <p className="hint host-only">설정은 방장만 바꿀 수 있어요</p>}
         <Seg label="난이도" value={s.difficulty} disabled={!isHost}
           options={Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label])}
           onChange={(v) => set({ difficulty: v })} />
-        <Seg label="승리 점수" value={s.winScore} disabled={!isHost}
+        <Seg label="목표 점수" value={s.winScore} disabled={!isHost}
           options={[[5, '5점'], [7, '7점'], [10, '10점']]} onChange={(v) => set({ winScore: v })} />
-        <Seg label="라운드 상한" value={s.roundCap} disabled={!isHost}
+        <Seg label="라운드" value={s.roundCap} disabled={!isHost}
           options={[[10, '10'], [20, '20'], [30, '30'], [0, '없음']]} onChange={(v) => set({ roundCap: v })} />
-        <Seg label="계산값 표시" value={s.showValue} disabled={!isHost}
-          options={[[false, '끔'], [true, '켬']]} onChange={(v) => set({ showValue: v })} />
-        <p className="hint">{state.solo ? '계산값 표시를 켜면 각 자리의 현재 수식 값이 보여요. 처음 연습할 때 추천해요.' : '계산값 표시를 켜면 각 자리의 현재 수식 값이 모두에게 보여요(쉬워짐).'}</p>
+        <Seg label="계산값" value={s.showValue} disabled={!isHost}
+          options={[[false, '숨김'], [true, '보이기']]} onChange={(v) => set({ showValue: v })} />
       </section>
 
       <div className="lobby-foot">
