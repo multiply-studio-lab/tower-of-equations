@@ -375,7 +375,7 @@ function ResultSheet({ state, players }) {
         </div>
       )}
       <div className="solution">
-        <b>최소 {r.minMoves}수</b> 해답 예시
+        {r.exact ? <><b>최소 {r.minMoves}수</b> 해답 예시</> : <><b>{r.minMoves}수</b> 해답 예시 <small>(더 짧은 해가 있을 수도 있어요)</small></>}
         <ol>{r.solution.map((t, i) => <li key={i}>{t}</li>)}</ol>
       </div>
     </div>

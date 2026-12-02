@@ -163,6 +163,12 @@ const ORDER = ['hard', 'normal', 'easy'];
  * @returns {{target:number, floors:number, minMoves:number, solution:object[], difficulty:string, ms:number}|null}
  */
 export function makeProblem(start, difficulty = 'normal', rng = Math.random) {
+  if (difficulty === 'hard') {
+    // 후보가 드문 배치가 있어서, 못 찾으면 더 많이 둘러보고 타깃 범위를 넓혀 한 번 더
+    const h = makeHard(start, rng) || makeHard(start, rng, { walks: 30000, targetMax: 199 });
+    if (h) return h;
+    difficulty = 'normal';
+  }
   // 필요한 최대 수 - 1 깊이까지만 저장하고 마지막 1수는 스캔 (쉬움은 훨씬 빠름)
   const maxMoves = DIFFICULTY[difficulty].moves[1];
   const { table, nodes, ms } = analyze(start, Math.max(1, maxMoves - 1), true);
@@ -179,8 +185,52 @@ export function makeProblem(start, difficulty = 'normal', rng = Math.random) {
     }
     if (cands.length) {
       const c = cands[Math.floor(rng() * cands.length)];
-      return { target: c.v, floors: c.f, minMoves: c.e.depth, solution: pathTo(nodes, c.e), difficulty: dk, ms };
+      return { target: c.v, floors: c.f, minMoves: c.e.depth, exact: true, solution: pathTo(nodes, c.e), difficulty: dk, ms };
     }
   }
   return null;
+}
+
+/**
+ * 어려움 문제. 16블록에서 최소 6~7수를 정확히 증명하려면 라운드마다 1분 넘게 걸려서,
+ * (1) 4수 이하로 만들 수 있는 (층수, 값)을 정확히 전부 구하고(깊이 3 저장 + 1수 스캔, 수 초)
+ * (2) 현재 탑에서 무작위로 5~7수를 둬 보며 나온 완성 탑 중 (1)에 없는 것을 고른다.
+ * → 4수 이하로는 절대 안 풀리고, 5~7수 해답은 반드시 있다. 해답 길이가 5면 그게 정확한 최소다.
+ */
+export function makeHard(start, rng = Math.random, { walks = 20000, minLen = 5, maxLen = 7, targetMax = TARGET_MAX } = {}) {
+  const t0 = Date.now();
+  const cfg = DIFFICULTY.hard;
+  const { table } = analyze(start, 3, true);
+  const cands = new Map(); // key → {f, v, path}
+  for (let w = 0; w < walks; w++) {
+    let st = start;
+    const path = [];
+    const len = minLen + Math.floor(rng() * (maxLen - minLen + 1));
+    for (let i = 0; i < len; i++) {
+      const moves = [...allMoves(st)];
+      const mv = moves[Math.floor(rng() * moves.length)];
+      st = applyMove(st, mv);
+      path.push(mv);
+      if (path.length < minLen) continue;
+      for (const s of st) {
+        if (!cfg.floors.includes(s.length)) continue;
+        const r = evalTower(s);
+        if (!r.valid || r.value < TARGET_MIN || r.value > targetMax) continue;
+        const k = `${s.length}:${r.value}`;
+        if (table.has(k)) continue; // 4수 이하로 풀림 → 어려움 아님
+        const prev = cands.get(k);
+        if (!prev || path.length < prev.path.length) cands.set(k, { f: s.length, v: r.value, path: path.slice() });
+      }
+    }
+  }
+  if (!cands.size) return null;
+  // 찾은 가장 짧은 해가 6~7수인 것을 먼저 고른다 (실제 최소도 6~7수일 가능성이 큼)
+  const all = [...cands.values()];
+  const long = all.filter((x) => x.path.length >= 6);
+  const list = long.length ? long : all;
+  const c = list[Math.floor(rng() * list.length)];
+  return {
+    target: c.v, floors: c.f, minMoves: c.path.length, exact: c.path.length === minLen,
+    solution: c.path, difficulty: 'hard', ms: Date.now() - t0,
+  };
 }

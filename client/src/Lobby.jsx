@@ -59,7 +59,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
       <section className="card settings">
         <h3>설정 {!isHost && <small>방장만 바꿀 수 있어요</small>}</h3>
         <Seg label="난이도" value={s.difficulty} disabled={!isHost}
-          options={Object.entries(DIFFICULTY).map(([k, v]) => [k, `${v.label} (${v.moves[0] === v.moves[1] ? v.moves[0] : v.moves.join('~')}수)`])}
+          options={Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label])}
           onChange={(v) => set({ difficulty: v })} />
         <Seg label="승리 점수" value={s.winScore} disabled={!isHost}
           options={[[5, '5점'], [7, '7점'], [10, '10점']]} onChange={(v) => set({ winScore: v })} />

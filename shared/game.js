@@ -136,8 +136,9 @@ export function randomStart(rng = Math.random) {
 
 export const DIFFICULTY = {
   easy: { label: '쉬움', floors: [3], moves: [1, 2] },
-  normal: { label: '보통', floors: [3, 4], moves: [3, 3] },
-  hard: { label: '어려움', floors: [4, 5], moves: [4, 4] },
+  normal: { label: '보통', floors: [3, 4], moves: [3, 4] },
+  // 어려움: 4수 이하로는 절대 안 풀리고(정확히 확인), 5~7수짜리 해답이 있는 문제
+  hard: { label: '어려움', floors: [4, 5, 6], moves: [5, 7] },
 };
 export const TARGET_MIN = 1;
 export const TARGET_MAX = 99;

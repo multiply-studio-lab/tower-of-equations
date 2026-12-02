@@ -205,7 +205,7 @@ export class Room {
   }
 
   voidRound() {
-    this.result = { void: true, minMoves: this.problem.minMoves, solution: this.describeSolution() };
+    this.result = { void: true, minMoves: this.problem.minMoves, exact: this.problem.exact !== false, solution: this.describeSolution() };
     this.setPhase(PHASE.JUDGE, ms('voidRound'));
     this.broadcast();
     this.after(ms('voidRound'), () => this.nextRound());
@@ -352,6 +352,7 @@ export class Room {
       ok, reason, pid: c.pid, declared: c.limit, used: c.used, slot, stolen, delta: ok ? points : -points,
       value: tower ? evalTower(tower).value : null,
       minMoves: this.problem.minMoves,
+      exact: this.problem.exact !== false,
       solution: this.describeSolution(),
     };
     const end = this.endCheck();
