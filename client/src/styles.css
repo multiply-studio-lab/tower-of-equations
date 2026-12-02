@@ -373,3 +373,28 @@ html.badge-safe { --badge-safe: 64px; }
 .boot-sub { margin: 0; max-width: 22rem; color: #fff; opacity: .9; font-size: .9rem; line-height: 1.5; }
 .boot-bar { width: min(280px, 80vw); height: 14px; background: rgba(255,255,255,.3); border-radius: 99px; overflow: hidden; box-shadow: inset 0 2px 0 rgba(0,0,0,.12); }
 .boot-bar i { display: block; height: 100%; background: linear-gradient(#ffd75f, var(--times)); border-radius: 99px; transition: width .25s linear; }
+
+/* 첫 화면 오른쪽 위 규칙 버튼 */
+.top-actions { display: flex; justify-content: flex-end; margin-bottom: -2.4rem; position: relative; z-index: 1; }
+.lobby-head .rules-btn { justify-self: end; }
+
+/* 대기실 '게임 시작'을 화면 아래(로고 위)에 고정 */
+.lobby-foot {
+  position: sticky; bottom: 0; z-index: 5; margin: 0 -1rem calc(-2rem - var(--badge-safe));
+  padding: 1.4rem 1rem calc(.9rem + var(--badge-safe) + env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(114, 126, 228, 0), #727ee4 1.2rem);
+}
+
+/* 규칙 창 */
+.modal-back { position: fixed; inset: 0; z-index: 70; background: rgba(30, 36, 110, .45); display: grid; place-items: center; padding: 1rem; animation: fadein .15s; }
+.modal { width: min(520px, 100%); max-height: 80dvh; overflow: auto; animation: up .25s cubic-bezier(.3,1.4,.5,1); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; }
+.modal-head h3 { margin: 0; }
+@keyframes fadein { from { opacity: 0; } }
+
+/* 키 작은 휴대폰: 첫 화면이 한 화면에 들어오게 */
+@media (max-height: 760px) {
+  .hero { padding-top: .6rem; }
+  .hero-tower { --block-h: 24px; width: 80px; margin-bottom: .6rem; }
+  .hero h1 { font-size: 2.6rem; }
+}

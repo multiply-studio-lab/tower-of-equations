@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { call, errText } from './net.js';
 import { DIFFICULTY } from '../../shared/game.js';
-import { Rules } from './Landing.jsx';
+import { RulesModal } from './Landing.jsx';
 
 export default function Lobby({ state, me, onLeave, toast }) {
   const isHost = state.hostId === me;
   const s = state.settings;
   const [copied, setCopied] = useState(false);
+  const [rules, setRules] = useState(false);
   const link = `${location.origin}/?room=${state.code}`;
   const connectedPlayers = state.players.filter((p) => p.connected).length;
   const need = state.solo ? 1 : 2;
@@ -25,7 +26,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
       <header className="lobby-head">
         <button className="btn ghost small" onClick={onLeave}>← 나가기</button>
         <h2>{state.solo ? '혼자 하기' : '대기실'}</h2>
-        <span />
+        <button className="btn ghost small rules-btn" onClick={() => setRules(true)}>규칙</button>
       </header>
 
       {state.solo && (
@@ -78,7 +79,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
           : <p className="wait">방장이 시작하기를 기다리는 중…</p>}
       </div>
 
-      <details className="card rules"><summary>규칙</summary><Rules /></details>
+      {rules && <RulesModal onClose={() => setRules(false)} />}
     </main>
   );
 }

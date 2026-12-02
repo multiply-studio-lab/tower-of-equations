@@ -19,6 +19,9 @@ export default function Landing({ onEnter, initialNick, onError }) {
 
   return (
     <main className="landing">
+      <div className="top-actions">
+        <button className="btn ghost small" onClick={() => setRules(true)}>규칙</button>
+      </div>
       <div className="hero">
         <div className="hero-tower" aria-hidden="true">
           <Block id={1} /><Block id={8} /><Block id={6} /><Block id={13} />
@@ -44,12 +47,7 @@ export default function Landing({ onEnter, initialNick, onError }) {
         </form>
       </section>
 
-      <section className="card rules">
-        <button className="link" onClick={() => setRules(!rules)} aria-expanded={rules}>
-          {rules ? '규칙 닫기' : '규칙 보기'}
-        </button>
-        {rules && <Rules />}
-      </section>
+      {rules && <RulesModal onClose={() => setRules(false)} />}
     </main>
   );
 }
@@ -66,6 +64,26 @@ export function Rules() {
       <p><b>탑은 이어진다</b>: 성공해도 실패해도 탑 상태는 다음 라운드로 그대로 넘어갑니다.</p>
       <p><b>혼자 하기</b>: 버저를 누르고 횟수를 선언하면 입찰 없이 바로 도전합니다. 점수는 ±1, 나머지 규칙은 같아요.</p>
       <p><b>승리</b>: 누군가 목표 점수(기본 7점)에 먼저 닿으면 게임 종료, 최하위는 탈락. 최하위가 동률이면 동률이 풀릴 때까지 계속합니다. 1위는 피스 3개를 얻습니다.</p>
+    </div>
+  );
+}
+
+/** 규칙 창: 화면 맨 아래(호스팅 로고 자리)에 카드를 두지 않으려고 버튼으로 띄운다 */
+export function RulesModal({ onClose }) {
+  React.useEffect(() => {
+    const h = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal card" role="dialog" aria-modal="true" aria-label="규칙" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>규칙</h3>
+          <button className="btn small" onClick={onClose} autoFocus>닫기</button>
+        </div>
+        <Rules />
+      </div>
     </div>
   );
 }
