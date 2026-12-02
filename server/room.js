@@ -55,6 +55,7 @@ export class Room {
     this.preview = null;
     this.lastPreviewAt = 0;
     this.seq = 0;
+    this.prefetch = null; // { key, promise } 판정 화면 동안 미리 만드는 다음 문제
     this.emptySince = null;
   }
 
@@ -186,7 +187,7 @@ export class Room {
     const token = ++this.seq;
     let prob = null;
     try {
-      prob = await solveInWorker(this.stacks, this.settings.difficulty);
+      prob = await this.solveNext();
       if (!prob) { this.stacks = randomStart(); prob = await solveInWorker(this.stacks, this.settings.difficulty); }
     } catch (e) {
       console.error('solver failed', e);
@@ -204,9 +205,25 @@ export class Room {
     });
   }
 
+  /** 판정 화면이 떠 있는 동안 탑은 더 바뀌지 않으니, 다음 문제를 미리 만들기 시작한다 (느린 서버에서 대기 시간 숨기기) */
+  startPrefetch() {
+    const key = JSON.stringify([this.stacks, this.settings.difficulty]);
+    const promise = solveInWorker(this.stacks, this.settings.difficulty).catch(() => null);
+    this.prefetch = { key, promise };
+  }
+
+  solveNext() {
+    const key = JSON.stringify([this.stacks, this.settings.difficulty]);
+    const pf = this.prefetch;
+    this.prefetch = null;
+    if (pf && pf.key === key) return pf.promise;
+    return solveInWorker(this.stacks, this.settings.difficulty);
+  }
+
   voidRound() {
     this.result = { void: true, minMoves: this.problem.minMoves, exact: this.problem.exact !== false, solution: this.describeSolution() };
     this.setPhase(PHASE.JUDGE, ms('voidRound'));
+    this.startPrefetch();
     this.broadcast();
     this.after(ms('voidRound'), () => this.nextRound());
   }
@@ -358,6 +375,7 @@ export class Room {
     const end = this.endCheck();
     this.result.tieContinue = end === 'tie';
     this.setPhase(PHASE.JUDGE, ms('judge'));
+    if (end !== 'end') this.startPrefetch();
     this.broadcast();
     this.after(ms('judge'), () => (end === 'end' ? this.endGame('win_score') : this.nextRound()));
   }

@@ -21,33 +21,36 @@ function* allMoves(stacks) {
   }
 }
 
-/** 자리 하나의 접미사(위에서 k개를 걷어낸 나머지)별 요약. */
+// ---- 기호 목록 요약 (O(1)로 앞에 하나씩 붙여 가며 계산) ----
+// 기호만 있는 목록 L을 (sum, term) 상태에 적용한 결과를 요약한다:
+//   m = 앞쪽 연속 × 곱, hasPM = ± 포함 여부, inner = 첫 ± 이후 끝난 항들의 합, last = 마지막 항
+// 숫자 n 다음에 L이 오면 값 = hasPM ? n*m + inner + last : n*m
+const EMPTY = { all: true, m: 1, hasPM: false, inner: 0, last: 0 };
+const NOT_OPS = { all: false };
+function prepend(id, L) {
+  if (!L.all || isNum(id)) return NOT_OPS;
+  const p = valueOf(id);
+  const kd = kindOf(id);
+  if (kd === KIND.TIMES) return { all: true, m: p * L.m, hasPM: L.hasPM, inner: L.inner, last: L.last };
+  const t = (kd === KIND.PLUS ? p : -p) * L.m;
+  return L.hasPM
+    ? { all: true, m: 1, hasPM: true, inner: t + L.inner, last: L.last }
+    : { all: true, m: 1, hasPM: true, inner: 0, last: t };
+}
+const towerValue = (n, L) => (L.hasPM ? n * L.m + L.inner + L.last : n * L.m);
+// (sum, term) 상태 뒤에 기호 목록 L을 붙였을 때의 최종 값
+const finish = (sum, term, L) => sum + term * L.m + (L.hasPM ? L.inner + L.last : 0);
+
+/** 자리 하나의 접미사(위에서 k개를 걷어낸 나머지)별 요약. 뒤에서부터 O(L). */
 function summarize(stack) {
   const L = stack.length;
+  const ops = new Array(L + 1);   // ops[k] = s[k..]의 기호 목록 요약 (숫자가 섞이면 all=false)
   const tower = new Array(L + 1); // tower[k] = s[k..]를 탑으로 읽은 값 (유효하지 않으면 null)
-  const ops = new Array(L + 1);   // ops[k] = s[k..]가 전부 기호일 때 아래에 깔리는 효과
-  for (let k = 0; k <= L; k++) {
-    const suf = stack.slice(k);
-    const t = evalTower(suf);
-    tower[k] = t.valid ? t.value : null;
-    let allOps = true;
-    for (const id of suf) if (isNum(id)) { allOps = false; break; }
-    if (!allOps) { ops[k] = null; continue; }
-    // 앞쪽의 연속된 × 곱(m), 첫 ±부터 끝까지의 값(c)
-    let i = 0, m = 1;
-    while (i < suf.length && kindOf(suf[i]) === KIND.TIMES) { m *= valueOf(suf[i]); i++; }
-    let hasPM = i < suf.length, c = 0;
-    if (hasPM) {
-      let sum = 0, term = (kindOf(suf[i]) === KIND.PLUS ? 1 : -1) * valueOf(suf[i]);
-      for (let j = i + 1; j < suf.length; j++) {
-        const p = valueOf(suf[j]);
-        const kd = kindOf(suf[j]);
-        if (kd === KIND.TIMES) term *= p;
-        else { sum += term; term = kd === KIND.PLUS ? p : -p; }
-      }
-      c = sum + term;
-    }
-    ops[k] = { m, hasPM, c };
+  ops[L] = EMPTY;
+  tower[L] = null;
+  for (let k = L - 1; k >= 0; k--) {
+    ops[k] = prepend(stack[k], ops[k + 1]);
+    tower[k] = isNum(stack[k]) && ops[k + 1].all ? towerValue(valueOf(stack[k]), ops[k + 1]) : null;
   }
   return { tower, ops, len: L };
 }
@@ -61,29 +64,52 @@ export function analyze(start, storedDepth = 3, scan = true) {
   const nodes = [{ stacks: start, parent: -1, move: null }];
   const seen = new Set([keyOf(start)]);
   const table = new Map();
-  const record = (idx, depth) => {
-    for (const s of nodes[idx].stacks) {
-      const r = evalTower(s);
-      if (!r.valid) continue;
-      const k = `${s.length}:${r.value}`;
-      if (!table.has(k)) table.set(k, { depth, node: idx });
-    }
+  const recordStack = (s, idx, depth) => {
+    const r = evalTower(s);
+    if (!r.valid) return;
+    const k = `${s.length}:${r.value}`;
+    if (!table.has(k)) table.set(k, { depth, node: idx });
   };
-  record(0, 0);
+  for (const s of start) recordStack(s, 0, 0);
   let frontier = [0];
   for (let d = 1; d <= storedDepth; d++) {
     const next = [];
     for (const idx of frontier) {
       const st = nodes[idx].stacks;
-      for (const mv of allMoves(st)) {
-        const child = applyMove(st, mv);
-        const k = keyOf(child);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        nodes.push({ stacks: child, parent: idx, move: mv });
-        const ci = nodes.length - 1;
-        record(ci, d);
-        next.push(ci);
+      // 자식 상태를 실제로 만들기 전에 문자열 키부터 조립해서, 이미 본 상태면 복사하지 않는다
+      const whole = st.map((x) => x.join(','));
+      for (let from = 0; from < 4; from++) {
+        const s = st[from];
+        const L = s.length;
+        let fwd = '', rev = '';
+        for (let count = 1; count <= L; count++) {
+          fwd = count === 1 ? String(s[0]) : `${fwd},${s[count - 1]}`;
+          rev = count === 1 ? String(s[0]) : `${s[count - 1]},${rev}`;
+          const restStr = s.slice(count).join(',');
+          for (let to = 0; to < 4; to++) {
+            for (let f = 0; f < 2; f++) {
+              const flip = f === 1;
+              if (from === to && (!flip || count < 2)) continue;
+              const seg = flip ? rev : fwd;
+              const parts = whole.slice();
+              if (from === to) parts[from] = restStr ? `${seg},${restStr}` : seg;
+              else {
+                parts[from] = restStr;
+                parts[to] = whole[to] ? `${seg},${whole[to]}` : seg;
+              }
+              const k = parts.join('|');
+              if (seen.has(k)) continue;
+              seen.add(k);
+              const mv = { from, count, to, flip };
+              const child = applyMove(st, mv);
+              nodes.push({ stacks: child, parent: idx, move: mv });
+              const ci = nodes.length - 1;
+              recordStack(child[to], ci, d);
+              if (from !== to) recordStack(child[from], ci, d);
+              next.push(ci);
+            }
+          }
+        }
       }
     }
     frontier = next;
@@ -92,11 +118,11 @@ export function analyze(start, storedDepth = 3, scan = true) {
   return { table, nodes, ms: Date.now() - t0 };
 }
 
-/** 저장 없이 한 수 더 둘러보며, 바뀐 두 자리만 계산해 표에 없는 값을 채운다. */
+/** 저장 없이 한 수 더 둘러보며, 바뀐 두 자리만 계산해 표에 없는 값을 채운다. 묶음 크기를 늘려 가며 O(1)씩 갱신. */
 function scanOne(nodes, frontier, table, depth) {
-  const put = (floors, value, idx, mv) => {
+  const put = (floors, value, idx, from, count, to, flip) => {
     const k = `${floors}:${value}`;
-    if (!table.has(k)) table.set(k, { depth, node: idx, move: mv });
+    if (!table.has(k)) table.set(k, { depth, node: idx, move: { from, count, to, flip } });
   };
   for (const idx of frontier) {
     const st = nodes[idx].stacks;
@@ -104,36 +130,51 @@ function scanOne(nodes, frontier, table, depth) {
     for (let from = 0; from < 4; from++) {
       const s = st[from];
       const L = s.length;
+      // 뒤집지 않음: 위에서부터 count개 = s[0..count-1], 맨 위 s[0]이 숫자여야 함
+      let fwdOk = isNum(s[0]);
+      let fsum = 0, fterm = fwdOk ? valueOf(s[0]) : 0;
+      // 뒤집음: 새 맨 위 = s[count-1](숫자), 그 아래 기호 s[count-2..0]
+      let rev = EMPTY; // s[count-2], ..., s[0]의 요약
       for (let count = 1; count <= L; count++) {
-        for (const flip of [false, true]) {
-          // 옮겨지는 묶음을 새 자리의 위쪽으로 읽는다
-          const head = flip ? s[count - 1] : s[0];
-          let segValid = isNum(head);
-          let acc = null;
-          if (segValid) {
-            acc = { sum: 0, term: valueOf(head) };
-            for (let x = 1; x < count; x++) {
-              const id = flip ? s[count - 1 - x] : s[x];
-              if (isNum(id)) { segValid = false; break; }
-              const p = valueOf(id);
-              const kd = kindOf(id);
-              if (kd === KIND.TIMES) acc.term *= p;
-              else { acc.sum += acc.term; acc.term = kd === KIND.PLUS ? p : -p; }
+        if (count >= 2) {
+          const id = s[count - 1];
+          if (fwdOk) {
+            if (isNum(id)) fwdOk = false;
+            else {
+              const p = valueOf(id), kd = kindOf(id);
+              if (kd === KIND.TIMES) fterm *= p;
+              else { fsum += fterm; fterm = kd === KIND.PLUS ? p : -p; }
             }
           }
-          for (let to = 0; to < 4; to++) {
-            if (from === to && (!flip || count < 2)) continue;
-            const mv = { from, count, to, flip };
-            if (from === to) {
+          rev = prepend(s[count - 2], rev);
+        }
+        const head = s[count - 1];
+        const revOk = isNum(head) && rev.all;
+        // 뒤집은 묶음의 (sum, term) 상태
+        let rsum = 0, rterm = 0;
+        if (revOk) {
+          const n = valueOf(head);
+          if (rev.hasPM) { rsum = n * rev.m + rev.inner; rterm = rev.last; } else { rterm = n * rev.m; }
+        }
+        const rest = count < L ? sum[from].tower[count] : null;
+        for (let to = 0; to < 4; to++) {
+          if (to === from) {
+            // 제자리 뒤집기 (2개 이상)
+            if (count >= 2 && revOk) {
               const base = sum[from].ops[count];
-              if (segValid && base) put(L, acc.sum + acc.term * base.m + (base.hasPM ? base.c : 0), idx, mv);
-            } else {
-              const base = sum[to].ops[0];
-              if (segValid && base) {
-                put(count + sum[to].len, acc.sum + acc.term * base.m + (base.hasPM ? base.c : 0), idx, mv);
-              }
-              if (count < L && sum[from].tower[count] !== null) put(L - count, sum[from].tower[count], idx, mv);
+              if (base.all) put(L, finish(rsum, rterm, base), idx, from, count, to, true);
             }
+            continue;
+          }
+          const base = sum[to].ops[0];
+          const h = count + sum[to].len;
+          if (base.all) {
+            if (fwdOk) put(h, finish(fsum, fterm, base), idx, from, count, to, false);
+            if (revOk) put(h, finish(rsum, rterm, base), idx, from, count, to, true);
+          }
+          if (rest !== null) {
+            put(L - count, rest, idx, from, count, to, false);
+            put(L - count, rest, idx, from, count, to, true);
           }
         }
       }
@@ -207,8 +248,7 @@ export function makeHard(start, rng = Math.random, { walks = 20000, minLen = 5, 
     const path = [];
     const len = minLen + Math.floor(rng() * (maxLen - minLen + 1));
     for (let i = 0; i < len; i++) {
-      const moves = [...allMoves(st)];
-      const mv = moves[Math.floor(rng() * moves.length)];
+      const mv = randomMove(st, rng);
       st = applyMove(st, mv);
       path.push(mv);
       if (path.length < minLen) continue;
@@ -233,4 +273,18 @@ export function makeHard(start, rng = Math.random, { walks = 20000, minLen = 5, 
     target: c.v, floors: c.f, minMoves: c.path.length, exact: c.path.length === minLen,
     solution: c.path, difficulty: 'hard', ms: Date.now() - t0,
   };
+}
+
+/** 가능한 수 하나를 바로 뽑는다 (모든 수를 나열하지 않음) */
+function randomMove(st, rng) {
+  for (;;) {
+    const from = Math.floor(rng() * 4);
+    const L = st[from].length;
+    if (!L) continue;
+    const count = 1 + Math.floor(rng() * L);
+    const to = Math.floor(rng() * 4);
+    const flip = rng() < 0.5;
+    if (from === to && (!flip || count < 2)) continue;
+    return { from, count, to, flip };
+  }
 }
