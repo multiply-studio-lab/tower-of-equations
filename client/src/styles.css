@@ -21,6 +21,7 @@
   --block-h: clamp(26px, 4.3vh, 38px);
   --round: 'Fredoka', 'Jua', system-ui, sans-serif;
   --kor: 'Jua', 'Fredoka', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  --badge-safe: 0px; /* 오른쪽 아래 떠 있는 호스팅 로고 자리 */
   --body: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
   color-scheme: light;
 }
@@ -79,7 +80,7 @@ button { font: inherit; color: inherit; }
 .tag.danger { background: var(--bad); color: #fff; }
 .netbar { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: var(--bad); color: #fff; text-align: center; padding: .4rem; font-family: var(--kor); }
 .toast {
-  position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
+  position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom) + var(--badge-safe)); transform: translateX(-50%); z-index: 60;
   background: var(--card); color: var(--ink); border: 3px solid var(--bad); padding: .7rem 1.1rem; border-radius: 16px;
   max-width: min(92vw, 420px); box-shadow: 0 10px 30px rgba(38,42,92,.3); animation: pop .2s ease-out; font-weight: 600;
 }
@@ -108,7 +109,7 @@ button { font: inherit; color: inherit; }
 .block.mini { --block-h: 30px; width: 50px; display: inline-flex; }
 
 /* ---------- 첫 화면 ---------- */
-.landing, .lobby { width: min(520px, 100%); margin: 0 auto; padding: 1.2rem 1rem 2rem; display: flex; flex-direction: column; gap: 1.1rem; }
+.landing, .lobby { width: min(520px, 100%); margin: 0 auto; padding: 1.2rem 1rem calc(2rem + var(--badge-safe)); display: flex; flex-direction: column; gap: 1.1rem; }
 .hero { text-align: center; padding: 1.4rem 0 .2rem; }
 .hero-tower { width: 96px; margin: 0 auto 1.1rem; display: flex; flex-direction: column; gap: 3px; --block-h: 32px; animation: bob 2.6s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(-6px); } }
@@ -160,7 +161,7 @@ details.rules summary { cursor: pointer; font-family: var(--kor); font-size: 1.0
 /* ---------- 게임 ---------- */
 .game {
   width: min(880px, 100%); margin: 0 auto; flex: 1; display: grid;
-  grid-template-rows: auto auto 1fr auto; gap: .65rem; padding: .7rem .7rem calc(.7rem + env(safe-area-inset-bottom));
+  grid-template-rows: auto auto 1fr auto; gap: .65rem; padding: .7rem .7rem calc(.7rem + env(safe-area-inset-bottom) + var(--badge-safe));
   min-height: 100dvh;
 }
 .topbar { display: flex; flex-direction: column; align-items: center; }
@@ -300,7 +301,7 @@ details.rules summary { cursor: pointer; font-family: var(--kor); font-size: 1.0
 .ranking .rk { font-family: var(--round); font-size: 1.4rem; font-weight: 700; color: var(--blue); }
 .ranking .sc { font-family: var(--round); font-weight: 700; font-size: 1.1rem; }
 .ranking small { color: var(--ink-soft); }
-.end-actions { display: flex; gap: .6rem; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+.end-actions { display: flex; gap: .6rem; justify-content: center; align-items: center; flex-wrap: wrap; }
 
 .reveal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(40,48,140,.45); animation: fade 3s forwards; pointer-events: none; }
 .reveal-card {
@@ -353,3 +354,22 @@ details.rules summary { cursor: pointer; font-family: var(--kor); font-size: 1.0
 .btn.solo { background: linear-gradient(#ffd75f, var(--times)); color: #6b4200; box-shadow: 0 4px 0 var(--times-edge), 0 6px 14px rgba(227,154,0,.3); }
 .btn.solo:active:not(:disabled) { box-shadow: 0 1px 0 var(--times-edge); }
 .solo-card p { margin: 0; line-height: 1.55; }
+
+/* 오른쪽 아래 로고가 떠 있는 호스팅(Netlify): 그 높이만큼 하단을 비운다 */
+html.badge-safe { --badge-safe: 64px; }
+
+/* 서버 연결 대기 화면 */
+.boot { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem; padding: 1.5rem 1.5rem calc(1.5rem + var(--badge-safe)); text-align: center; }
+.boot-tower { width: 104px; display: flex; flex-direction: column-reverse; gap: 3px; --block-h: 34px; margin-bottom: .6rem; }
+.boot-tower .block { animation: drop 2.8s cubic-bezier(.3,1.5,.5,1) infinite both; }
+@keyframes drop {
+  0% { transform: translateY(-120px); opacity: 0; }
+  14% { transform: translateY(0); opacity: 1; }
+  80% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(0); opacity: 0; }
+}
+.boot h1 { margin: 0; font-family: var(--kor); font-weight: 400; font-size: 2.8rem; color: #fff; text-shadow: 0 3px 0 var(--blue-edge), 0 6px 0 var(--tray-edge); }
+.boot-msg { margin: .4rem 0 0; font-family: var(--kor); font-size: 1.25rem; color: #fff; }
+.boot-sub { margin: 0; max-width: 22rem; color: #fff; opacity: .9; font-size: .9rem; line-height: 1.5; }
+.boot-bar { width: min(280px, 80vw); height: 14px; background: rgba(255,255,255,.3); border-radius: 99px; overflow: hidden; box-shadow: inset 0 2px 0 rgba(0,0,0,.12); }
+.boot-bar i { display: block; height: 100%; background: linear-gradient(#ffd75f, var(--times)); border-radius: 99px; transition: width .25s linear; }

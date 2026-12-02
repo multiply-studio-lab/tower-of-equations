@@ -1,6 +1,13 @@
 import { io } from 'socket.io-client';
 
-export const socket = io({ transports: ['websocket', 'polling'], reconnectionDelayMax: 3000 });
+// 화면과 서버를 따로 올릴 때(Netlify + Render) 빌드 시 VITE_SERVER_URL로 서버 주소를 넣는다. 비어 있으면 같은 주소.
+export const SERVER_URL = (import.meta.env.VITE_SERVER_URL || '').replace(/\/$/, '');
+export const socket = io(SERVER_URL || undefined, { transports: ['websocket', 'polling'], reconnectionDelayMax: 3000 });
+
+/** 잠든 서버(무료 호스팅)를 깨우는 요청. 결과는 신경 쓰지 않는다. */
+export function wakeServer() {
+  return fetch(`${SERVER_URL}/healthz`, { cache: 'no-store' }).catch(() => {});
+}
 
 /** 서버에 요청하고 응답을 기다린다. 응답이 없으면 {error:'timeout'} */
 export function call(ev, data) {

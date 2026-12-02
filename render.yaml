@@ -1,9 +1,10 @@
+# 실시간 게임 서버만 Render에 올린다 (화면은 Netlify).
 services:
   - type: web
     name: tower-of-equations
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
@@ -11,3 +12,6 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
+      # Netlify 화면 주소 (예: https://tower-of-equations.netlify.app). 쉼표로 여러 개 가능
+      - key: ALLOWED_ORIGINS
+        sync: false

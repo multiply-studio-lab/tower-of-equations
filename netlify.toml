@@ -1,0 +1,15 @@
+# 화면(웹 파일)만 Netlify에 올린다. 실시간 게임 서버는 Render 등 다른 곳에서 돈다.
+[build]
+  command = "npm ci && npm run build"
+  publish = "client/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # 오른쪽 아래 Netlify 로고 자리를 비운다
+  VITE_BADGE_SAFE = "1"
+  # 게임 서버 주소(VITE_SERVER_URL)는 Netlify 화면의 환경 변수에서 넣는다.
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

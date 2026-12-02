@@ -3,11 +3,13 @@ import { socket, call, session, savedNick, errText } from './net.js';
 import Landing from './Landing.jsx';
 import Lobby from './Lobby.jsx';
 import Game from './Game.jsx';
+import Boot from './Boot.jsx';
 
 export default function App() {
   const [state, setState] = useState(null);
   const [me, setMe] = useState(null);
   const [connected, setConnected] = useState(socket.connected);
+  const [everConnected, setEverConnected] = useState(socket.connected);
   const [toast, setToast] = useState(null);
   const [fx, setFx] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -33,6 +35,7 @@ export default function App() {
   useEffect(() => {
     const onConnect = async () => {
       setConnected(true);
+      setEverConnected(true);
       const s = session.get();
       if (s) {
         const r = await call('resume', s);
@@ -76,6 +79,8 @@ export default function App() {
 
   const now = () => Date.now() + offset.current;
   const inRoom = me && state;
+
+  if (!everConnected) return <div className="app"><Boot /></div>;
 
   return (
     <div className="app">

@@ -9,11 +9,13 @@ import { Room } from './room.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
+const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map((x) => x.trim().replace(/\/$/, '')).filter(Boolean);
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: process.env.NODE_ENV === 'production' ? undefined : { origin: true },
+  // 화면을 다른 곳(Netlify)에 올렸으면 ALLOWED_ORIGINS에 그 주소를 쉼표로 넣는다. 비어 있으면 모두 허용.
+  cors: { origin: ORIGINS.length ? ORIGINS : true },
 });
 
 const rooms = new Map();
@@ -27,7 +29,12 @@ function newCode() {
   }
 }
 
-app.get('/healthz', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+app.get('/healthz', (_req, res) => {
+  res.set('Access-Control-Allow-Origin', '*'); // 깨우기 요청용 (정보 없음)
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true });
+});
+app.get('/', (_req, res, next) => (fs.existsSync(dist) ? next() : res.type('text').send('수식의 탑 게임 서버가 켜져 있어요.')));
 const dist = path.join(__dirname, '..', 'client', 'dist');
 if (fs.existsSync(dist)) {
   app.use(express.static(dist, { maxAge: '1h', index: false }));

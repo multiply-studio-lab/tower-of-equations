@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import Landing from './Landing.jsx';
 import Lobby from './Lobby.jsx';
 import Game from './Game.jsx';
+import Boot from './Boot.jsx';
 import '@fontsource/jua/400.css';
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
@@ -37,6 +38,7 @@ const challenge = (pid, used, log = []) => ({ pid, limit: 3, used, log });
 const bidState = { buzz: { pid: 'b', n: 5 }, bids: { b: 5, c: 4, d: 'pass' }, lowest: { pid: 'c', n: 4 } };
 
 const SCENES = {
+  boot: { title: '서버 깨우는 중', render: () => <Boot /> },
   landing: { title: '첫 화면', render: () => <Landing onEnter={noop} initialNick="" onError={noop} /> },
   lobby: {
     title: '대기실 (방장)',
@@ -116,5 +118,6 @@ function Scene({ name }) {
 }
 
 export const SCENE_LIST = Object.entries(SCENES).map(([k, v]) => ({ key: k, title: v.title }));
+document.documentElement.classList.add('badge-safe'); // Netlify 배포 화면과 같게
 const name = new URLSearchParams(location.search).get('scene');
 createRoot(document.getElementById('root')).render(<Scene name={name} />);
