@@ -22,6 +22,7 @@ export const savedNick = {
 
 export const ERRORS = {
   no_room: '방을 찾을 수 없어요. 코드를 확인해 주세요.',
+  solo_room: '혼자 하기 중인 방이라 들어갈 수 없어요.',
   no_player: '이전 자리 정보가 만료됐어요.',
   not_host: '방장만 할 수 있어요.',
   need_two: '2명 이상 있어야 시작할 수 있어요.',

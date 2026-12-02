@@ -32,7 +32,10 @@ export default function Landing({ onEnter, initialNick, onError }) {
           <span>닉네임</span>
           <input value={nick} maxLength={12} onChange={(e) => setNick(e.target.value)} placeholder="최대 12자" autoComplete="nickname" />
         </label>
-        <button className="btn primary big" disabled={busy} onClick={() => go('create', {})}>방 만들기</button>
+        <div className="start-row">
+          <button className="btn primary big" disabled={busy} onClick={() => go('create', {})}>방 만들기</button>
+          <button className="btn big solo" disabled={busy} onClick={() => go('create', { solo: true })}>혼자 하기</button>
+        </div>
         <div className="or"><span>또는 초대 코드로 입장</span></div>
         <form className="join-row" onSubmit={(e) => { e.preventDefault(); go('join', { code }); }}>
           <input className="code-input" value={code} maxLength={6} aria-label="방 코드"
@@ -61,6 +64,7 @@ export function Rules() {
       <p><b>반선언</b>: 첫 선언 후 다른 사람들에게 2분이 주어지고, 각자 한 번만 더 적은 수를 부를 수 있습니다. 가장 적게 부른 사람만 도전합니다.</p>
       <p><b>도전</b>: 2분 안에 선언한 횟수와 <b>정확히 같은 수</b>로 완성해야 성공. 첫 선언자는 성공 +1 / 실패 −1, 반선언으로 뺏은 사람은 성공 +2 / 실패 −2. 실패해도 다른 사람이 이어 풀지 않고 다음 문제로 넘어갑니다. 아무도 버저를 안 누르면 무효.</p>
       <p><b>탑은 이어진다</b>: 성공해도 실패해도 탑 상태는 다음 라운드로 그대로 넘어갑니다.</p>
+      <p><b>혼자 하기</b>: 버저로 횟수를 선언하면 입찰 없이 바로 도전합니다. 점수는 ±1, 나머지 규칙은 같아요.</p>
       <p><b>승리</b>: 누군가 목표 점수(기본 7점)에 먼저 닿으면 게임 종료, 최하위는 탈락. 최하위가 동률이면 동률이 풀릴 때까지 계속합니다. 1위는 피스 3개를 얻습니다.</p>
     </div>
   );

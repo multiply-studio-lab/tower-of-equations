@@ -9,6 +9,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
   const [copied, setCopied] = useState(false);
   const link = `${location.origin}/?room=${state.code}`;
   const connectedPlayers = state.players.filter((p) => p.connected).length;
+  const need = state.solo ? 1 : 2;
 
   const set = async (patch) => { const r = await call('settings', patch); if (r.error) toast(errText(r.error)); };
   const start = async () => { const r = await call('start'); if (r.error) toast(errText(r.error)); };
@@ -23,17 +24,24 @@ export default function Lobby({ state, me, onLeave, toast }) {
     <main className="lobby">
       <header className="lobby-head">
         <button className="btn ghost small" onClick={onLeave}>← 나가기</button>
-        <h2>대기실</h2>
+        <h2>{state.solo ? '혼자 하기' : '대기실'}</h2>
         <span />
       </header>
 
-      <section className="card code-card">
+      {state.solo && (
+        <section className="card solo-card">
+          <h3>혼자 연습하기</h3>
+          <p className="sub">버저로 횟수를 선언하면 입찰 없이 바로 도전합니다. 정확히 그 수로 완성하면 +1, 못 하면 −1. 목표 점수에 닿으면 끝나요.</p>
+        </section>
+      )}
+
+      {!state.solo && <section className="card code-card">
         <div className="code-label">방 코드</div>
         <div className="room-code" aria-label={`방 코드 ${state.code.split('').join(' ')}`}>{state.code}</div>
         <button className="btn" onClick={copy}>{copied ? '복사됨!' : '초대 링크 공유'}</button>
-      </section>
+      </section>}
 
-      <section className="card">
+      {!state.solo && <section className="card">
         <h3>참가자 <small>{state.players.length}/6</small></h3>
         <ul className="lobby-players">
           {state.players.map((p) => (
@@ -46,7 +54,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
 
       <section className="card settings">
         <h3>설정 {!isHost && <small>방장만 바꿀 수 있어요</small>}</h3>
@@ -59,13 +67,13 @@ export default function Lobby({ state, me, onLeave, toast }) {
           options={[[10, '10'], [20, '20'], [30, '30'], [0, '없음']]} onChange={(v) => set({ roundCap: v })} />
         <Seg label="계산값 표시" value={s.showValue} disabled={!isHost}
           options={[[false, '끔'], [true, '켬']]} onChange={(v) => set({ showValue: v })} />
-        <p className="hint">계산값 표시를 켜면 각 자리의 현재 수식 값이 모두에게 보여요(쉬워짐).</p>
+        <p className="hint">{state.solo ? '계산값 표시를 켜면 각 자리의 현재 수식 값이 보여요. 처음 연습할 때 추천해요.' : '계산값 표시를 켜면 각 자리의 현재 수식 값이 모두에게 보여요(쉬워짐).'}</p>
       </section>
 
       <div className="lobby-foot">
         {isHost
-          ? <button className="btn primary big" disabled={connectedPlayers < 2} onClick={start}>
-              {connectedPlayers < 2 ? '2명 이상 모이면 시작' : '게임 시작'}
+          ? <button className="btn primary big" disabled={connectedPlayers < need} onClick={start}>
+              {connectedPlayers < need ? '2명 이상 모이면 시작' : '게임 시작'}
             </button>
           : <p className="wait">방장이 시작하기를 기다리는 중…</p>}
       </div>

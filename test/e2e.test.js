@@ -144,3 +144,25 @@ test('잘못된 입력은 거부', async () => {
   assert.equal((await call(a, 'buzz', { n: 3 })).error, 'bad_phase');
   a.disconnect();
 });
+
+test('혼자 하기: 혼자 시작, 버저 후 바로 도전, 다른 사람은 입장 불가', async () => {
+  const a = client();
+  const ra = await call(a, 'create', { nick: '솔로', solo: true });
+  assert.ok(ra.ok);
+  assert.equal(a.state.solo, true);
+  const other = client();
+  assert.equal((await call(other, 'join', { code: ra.code, nick: '침입자' })).error, 'solo_room');
+  await call(a, 'settings', { difficulty: 'easy' });
+  assert.ok((await call(a, 'start')).ok, '혼자서도 시작');
+  const st = await waitState(a, (s) => s.phase === 'buzz');
+  const sol = minMoves(st.stacks, st.problem.floors, st.problem.target);
+  assert.ok((await call(a, 'buzz', { n: sol.depth })).ok);
+  const ch = await waitState(a, (s) => s.phase === 'challenge');
+  assert.equal(ch.challenge.limit, sol.depth, '입찰 단계 없이 바로 도전');
+  for (const m of sol.moves) assert.ok((await call(a, 'move', m)).ok);
+  const j = await waitState(a, (s) => s.phase === 'judge');
+  assert.equal(j.result.ok, true);
+  assert.equal(j.result.delta, 1);
+  assert.equal(j.players[0].score, 1);
+  a.disconnect(); other.disconnect();
+});

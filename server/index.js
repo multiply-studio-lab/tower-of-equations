@@ -72,7 +72,7 @@ io.on('connection', (socket) => {
 
   on('create', (d, ack) => {
     leaveCurrent();
-    const room = new Room(newCode(), io);
+    const room = new Room(newCode(), io, { solo: !!d?.solo });
     rooms.set(room.code, room);
     const p = room.addPlayer(d?.nick);
     room.attach(p, socket);
@@ -83,6 +83,7 @@ io.on('connection', (socket) => {
     const code = String(d?.code || '').toUpperCase().trim();
     const room = rooms.get(code);
     if (!room) return reply(ack, 'no_room');
+    if (room.solo) return reply(ack, 'solo_room');
     leaveCurrent();
     const p = room.addPlayer(d?.nick);
     room.attach(p, socket);

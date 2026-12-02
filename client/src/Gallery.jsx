@@ -42,6 +42,10 @@ const SCENES = {
     title: '대기실 (방장)',
     render: () => <Lobby state={S({ phase: 'lobby', round: 0, stacks: null, problem: null, players: players.map((p) => ({ ...p, score: 0 })) })} me="a" onLeave={noop} toast={noop} />,
   },
+  'lobby-solo': {
+    title: '혼자 하기 대기실',
+    render: () => <Lobby state={S({ phase: 'lobby', solo: true, round: 0, stacks: null, problem: null, players: [{ ...players[0], score: 0 }] })} me="a" onLeave={noop} toast={noop} />,
+  },
   prepare: { title: '문제 준비 중', game: S({ phase: 'prepare', problem: null }) },
   reveal: { title: '문제 공개', game: S({ phase: 'reveal', deadlineAt: NOW + 2000 }) },
   buzz: { title: '버저 대기 (5분)', game: S({ phase: 'buzz', deadlineAt: NOW + 3 * 60_000 + 12_000 }) },

@@ -347,3 +347,9 @@ details.rules summary { cursor: pointer; font-family: var(--kor); font-size: 1.0
 .actionbar .msg.warn { color: #b56a00; background: #fff4d6; border-radius: 12px; padding: .4rem .6rem; }
 .tie-note { background: #fff4d6; color: #8a5200; border-radius: 12px; padding: .45rem .7rem; font-weight: 700; }
 .tag.reward { background: linear-gradient(#ffd75f, var(--times)); color: #6b4200; box-shadow: 0 2px 0 var(--times-edge); }
+
+/* 혼자 하기 */
+.start-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.btn.solo { background: linear-gradient(#ffd75f, var(--times)); color: #6b4200; box-shadow: 0 4px 0 var(--times-edge), 0 6px 14px rgba(227,154,0,.3); }
+.btn.solo:active:not(:disabled) { box-shadow: 0 1px 0 var(--times-edge); }
+.solo-card p { margin: 0; line-height: 1.55; }

@@ -31,8 +31,9 @@ export const PHASE = {
 const clampNick = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 12) || '플레이어';
 
 export class Room {
-  constructor(code, io) {
+  constructor(code, io, { solo = false } = {}) {
     this.code = code;
+    this.solo = solo; // 혼자 하기: 다른 사람은 들어올 수 없고, 버저 후 입찰 없이 바로 도전
     this.io = io;
     this.players = new Map(); // id → player
     this.order = [];          // 입장 순서 (플레이어 번호)
@@ -153,7 +154,7 @@ export class Room {
       if (!p.spectator) n++;
       p.score = 0; p.fails = 0; p.wins = 0;
     }
-    if (n < 2) return 'need_two';
+    if (n < (this.solo ? 1 : 2)) return 'need_two';
     this.round = 0;
     this.final = null;
     this.stacks = randomStart();
@@ -226,7 +227,7 @@ export class Room {
     this.lowest = { pid, n };
     for (const p of this.activePlayers()) if (!p.connected && p.id !== pid) this.bids[p.id] = 'pass';
     this.io.to(this.code).emit('fx', { type: 'buzz', pid, n });
-    if (n === 1) { this.broadcast(); return this.startChallenge(); }
+    if (n === 1 || this.activePlayers().length === 1) { this.broadcast(); return this.startChallenge(); }
     this.setPhase(PHASE.BID, ms('bid'));
     this.broadcast();
     this.after(ms('bid'), () => this.startChallenge());
@@ -402,6 +403,7 @@ export class Room {
     const revealSolution = this.phase === PHASE.JUDGE || this.phase === PHASE.END;
     return {
       code: this.code,
+      solo: this.solo,
       phase: this.phase,
       round: this.round,
       hostId: this.hostId,
