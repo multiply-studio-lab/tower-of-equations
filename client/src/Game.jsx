@@ -394,9 +394,11 @@ function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highl
               ))}
             </div>
             <div className={`base ${heightOk ? 'h-ok' : ''} ${ev.valid ? 'valid' : real.length ? 'invalid' : ''}`} aria-hidden="true">
-              <span className="slotnum">{i + 1}</span>
-              <span className="eq">{ev.valid ? (showValues ? `=${ev.value}` : '✓') : ''}</span>
-              <span className="h">{real.length}층</span>
+              <span className="tname">{i + 1}<small>번</small></span>
+              {showValues && ev.valid && <span className="eq">={ev.value}</span>}
+              {floors
+                ? <span className={`hchip ${heightOk ? 'ok' : ''}`} title="지금 높이 / 목표 층수">{heightOk && '✓'}{real.length}<small>/{floors}층</small></span>
+                : <span className="hchip">{real.length}<small>층</small></span>}
             </div>
           </div>
         );
