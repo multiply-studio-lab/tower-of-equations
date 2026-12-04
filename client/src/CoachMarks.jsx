@@ -47,7 +47,7 @@ export default function CoachMarks({ steps, onDone }) {
 
   return (
     <div className="coachmarks" onClick={next} role="dialog" aria-modal="true" aria-label={`설명 ${i + 1}/${list.length}: ${step.title}`}>
-      <button className="btn small cm-skip" onClick={(e) => { e.stopPropagation(); onDone(); }}>설명 모두 건너뛰기 ✕</button>
+      <button className="btn small cm-skip" onClick={(e) => { e.stopPropagation(); onDone(); }}>설명 건너뛰기 ✕</button>
       {rect && <div className="cm-spot" style={{ top: rect.top - pad, left: rect.left - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} />}
       <div className={`cm-bubble ${below ? 'below' : 'above'}`} style={bubbleStyle} onClick={(e) => e.stopPropagation()}>
         <i className="cm-arrow" style={{ left: arrowLeft - 10 }} aria-hidden="true" />

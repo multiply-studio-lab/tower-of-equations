@@ -97,14 +97,14 @@ export default function Lobby({ state, me, onLeave, toast }) {
       {tut && <Tutorial onClose={() => setTut(false)} onRules={() => setRules(true)} />}
       {qr && <QrModal link={link} code={state.code} onClose={() => setQr(false)} />}
       {coach && !tut && <CoachMarks onDone={endCoach} steps={[
-        { sel: '[data-coach="qr"]', title: 'QR로 부르기', text: '큰 QR 코드를 띄워요. 친구가 폰 카메라로 찍으면 바로 이 방에 들어와요.' },
-        { sel: '[data-coach="share"]', title: '초대 공유', text: '이 방 링크를 메신저로 보내거나 복사해요.' },
-        { sel: '[data-coach="난이도"]', title: '난이도', text: '쉬울수록 적은 수로 풀리는 문제가 나와요. 처음이면 쉬움부터!' },
-        { sel: '[data-coach="방식"]', title: '방식', text: '빠른 연습은 도전·선언 없이 바로 풀어요. 실전처럼은 여럿이 할 때처럼 도전 → 선언 → 풀기 순서예요.' },
-        { sel: '[data-coach="목표 점수"]', title: '목표 점수', text: '누군가 이 점수에 먼저 닿으면 게임이 끝나요.' },
-        { sel: '[data-coach="라운드"]', title: '라운드', text: '문제를 몇 개까지 낼지 정해요. 다 풀면 점수가 가장 높은 사람이 이겨요. 없음은 목표 점수에 닿을 때까지.' },
-        { sel: '[data-coach="탑의 값"]', title: '탑의 값', text: '보이기를 고르면 탑마다 계산한 값이 게임판에 나와요. 숨기면 머리로 계산해요.' },
-        { sel: '[data-coach="start"]', title: '게임 시작', text: state.solo ? '준비되면 시작!' : '2명 이상 모이면 방장이 시작할 수 있어요.' },
+        { sel: '[data-coach="qr"]', title: 'QR로 부르기', text: 'QR 코드를 보여 주세요. 친구가 카메라로 찍으면 같은 방에 들어와요.' },
+        { sel: '[data-coach="share"]', title: '초대 공유', text: '방 링크를 복사하거나 메신저로 공유해 친구를 초대해요.' },
+        { sel: '[data-coach="난이도"]', title: '난이도', text: '쉬운 난이도일수록 적은 수로 풀 수 있는 문제가 나와요. 처음이라면 쉬움부터 시작해 보세요!' },
+        { sel: '[data-coach="방식"]', title: '방식', text: '빠른 연습은 도전이나 수 선언 없이 바로 풀어요. 실전처럼은 여럿이 할 때처럼 도전하고, 수를 선언한 뒤 풀어요.' },
+        { sel: '[data-coach="목표 점수"]', title: '목표 점수', text: '목표 점수에 먼저 도달하면 게임이 끝나요.' },
+        { sel: '[data-coach="라운드"]', title: '라운드', text: '진행할 라운드 수를 정해요. 정한 라운드가 끝나면 점수가 가장 높은 사람이 이겨요. 없음은 목표 점수에 도달할 때까지 진행해요.' },
+        { sel: '[data-coach="탑의 값"]', title: '탑의 값', text: '보이기를 고르면 각 탑의 계산값이 보여요. 숨기면 직접 계산해야 해요.' },
+        { sel: '[data-coach="start"]', title: '게임 시작', text: state.solo ? '준비되면 시작!' : '2명 이상 모이면 방장이 게임을 시작할 수 있어요.' },
       ]} />}
     </main>
   );

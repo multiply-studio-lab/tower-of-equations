@@ -7,10 +7,10 @@ const TOWER = ['1번 탑', '2번 탑', '3번 탑', '4번 탑'];
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const PHASE_LABEL = {
-  prepare: '문제 준비 중', reveal: '문제 공개', buzz: '도전 대기', declare: '수 선언', bid: '더 적은 수로 도전', challenge: '풀기', judge: '결과', end: '게임 종료',
+  prepare: '문제 준비 중', reveal: '문제 공개', buzz: '생각하기', declare: '수 선언', bid: '더 적은 수로 도전', challenge: '풀기', judge: '결과', end: '게임 종료',
 };
 const REASON = {
-  complete: '완성!', complete_early: '탑은 완성됐지만 선언한 수를 다 쓰지 않았어요', not_complete: '선언한 수를 다 썼는데 완성되지 않았어요', out_of_moves: '선언한 수를 다 썼어요',
+  complete: '완성!', complete_early: '탑을 먼저 완성했어요. 남은 수를 모두 사용해야 성공해요', not_complete: '선언한 수를 모두 사용했지만 완성 조건을 만족하지 못했어요', out_of_moves: '선언한 수를 다 썼어요',
   timeout: '시간 초과', give_up: '포기', disconnect: '연결이 끊겼어요', no_declare: '2분 안에 몇 수로 할지 정하지 못했어요',
 };
 
@@ -189,7 +189,7 @@ const DoorIcon = () => (
 
 /** 진행 단계 바: 도전 › 선언 › 더 적게 › 풀기 › 결과. 지금 단계는 색으로 채우고 남은 시간이 줄어드는 게 보인다 */
 const FLOW = [
-  ['buzz', '도전', '5분'], ['declare', '선언', '2분'], ['bid', '더 적게', '2분'], ['challenge', '풀기', '2분'], ['judge', '결과', ''],
+  ['buzz', '생각하기', '5분'], ['declare', '수 선언', '2분'], ['bid', '더 적은 수로 도전', '2분'], ['challenge', '풀기', '2분'], ['judge', '결과', ''],
 ];
 function PhaseBar({ state, left }) {
   const ph = state.phase;
@@ -472,9 +472,9 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, f
       body = spectator ? <p className="msg">관전 중 — 누가 도전할지 기다리는 중</p> : (
         <div className="buzz-row">
           <button className="buzzer" onClick={() => act('buzz')}>
-            <b className="kor">도전!</b><small>몇 수에 될지 보이면</small>
+            <b className="kor">도전</b><small>몇 수로 완성할지 정했다면</small>
           </button>
-          <p className="rule-hint">누르면 2분 안에 몇 수 만에 만들지 선언해요 · 못 정하면 <b className="delta-minus">−1</b></p>
+          <p className="rule-hint">누르면 2분 안에 완성할 수를 선언해요. 시간 안에 선언하지 못하면 <b className="delta-minus">−1점</b></p>
         </div>
       );
       break;
@@ -487,7 +487,7 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, f
             <Stepper value={n} min={1} max={12} onChange={setN} />
             <button className="btn primary" onClick={() => act('declare', { n })}>{n}수로 선언</button>
           </div>
-          <p className="rule-hint">정확히 {n}수로 완성하면 <b className="delta-plus">+1</b> 못 하면 <b className="delta-minus">−1</b>{state.solo ? '' : ' · 다른 사람이 더 적은 수로 할 수 있으면 그 사람이 도전해요'}</p>
+          <p className="rule-hint">정확히 {n}수를 써서 완성하면 <b className="delta-plus">+1점</b>! 실패하면 <b className="delta-minus">−1점</b>.{state.solo ? '' : ' 다른 사람이 더 적은 수로 도전할 수 있어요.'}</p>
         </>
       ) : <p className="msg">P{bp?.num} <b>{bp?.nick}</b>님이 몇 수로 할지 정하는 중…</p>;
       break;
@@ -498,7 +498,7 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, f
       const lowP = players[low.pid];
       const head = <>
         <p className="msg">현재 최저 <b className="big">{low.n}수</b> · P{lowP?.num} {lowP?.nick}{state.bidsClosing ? ' — 곧 도전 시작' : ''}</p>
-        <p className="rule-hint">더 적은 수로 할 수 있으면 도전하세요. 성공 <b className="delta-plus">+2</b> 실패 <b className="delta-minus">−2</b> · 한 번만</p>
+        <p className="rule-hint">더 적은 수로 완성할 수 있다면 도전하세요! 성공 <b className="delta-plus">+2점</b>, 실패 <b className="delta-minus">−2점</b>. 도전은 한 번만 할 수 있어요.</p>
       </>;
       if (spectator || mine !== undefined || low.n <= 1) body = <>{head}<p className="sub">{mine === 'pass' ? '패스했어요.' : mine ? '불렀어요. 다른 사람을 기다리는 중…' : ''}</p></>;
       else body = (
@@ -522,7 +522,7 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, f
       // 가장 궁금한 숫자를 가장 크게: 대결은 남은 수, 연습은 지금까지 쓴 수
       const counter = (
         <div className="moves-big" aria-label={practice ? `${ch.used}수 사용` : `남은 수 ${remain}, 정확히 ${ch.limit}수째에 완성돼 있으면 성공`}>
-          {practice ? <><b>{ch.used}</b><span>수 사용</span></> : <><span>남은 수</span><b className={remain <= 1 ? 'last' : ''}>{remain}</b><small>정확히 {ch.limit}수 · ±{stake}점</small></>}
+          {practice ? <><b>{ch.used}</b><span>수 사용</span></> : <><span>남은 수</span><b className={remain <= 1 ? 'last' : ''}>{remain}</b><small>정확히 {ch.limit}수를 써야 성공 · ±{stake}점</small></>}
         </div>
       );
       if (ch.pid === me) {
@@ -532,10 +532,10 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, f
             <div className="ch-row">
               {counter}
               <p className={`msg ${earlyDone && !sel ? 'warn' : ''}`}>
-                {sel && dest !== null ? (dest === sel.from ? <>맨 위 {sel.count}개를 <b>제자리에서 뒤집어요</b>. 확정하면 1수</> : <>{dest + 1}번 탑에 놓아 볼게요. 뒤집을지 정하고 <b>확정</b>하면 1수</>)
-                  : sel ? <>{sel.count}개를 들었어요. <b>놓을 탑</b>을 누르세요</>
-                  : earlyDone ? `완성됐지만 아직 ${remain}수 남았어요. 정확히 ${ch.limit}수째에 완성돼 있어야 성공!`
-                    : '블록을 눌러 들고, 놓을 탑을 누르세요'}
+                {sel && dest !== null ? (dest === sel.from ? <>맨 위 블록 {sel.count}개의 <b>순서를 뒤집어요</b>. [확정]을 누르면 1수!</> : <>{dest + 1}번 탑에 놓을게요. 순서를 뒤집을지 정한 뒤 <b>[확정]</b>을 누르세요.</>)
+                  : sel ? <>블록 {sel.count}개를 선택했어요. <b>놓을 탑</b>을 선택하세요.</>
+                  : earlyDone ? `탑은 완성됐어요! 하지만 아직 ${remain}수가 남았어요. 정확히 ${ch.limit}수째에 완성해야 성공해요.`
+                    : '옮길 블록을 선택하고, 놓을 탑을 선택하세요. (누른 블록 위까지 함께 선택돼요)'}
               </p>
             </div>
             <div className="move-row">
@@ -599,7 +599,7 @@ function ResultSheet({ state, players, me, toast, replay }) {
     <div className={`sheet result ${r.void ? 'void' : r.ok ? 'ok' : 'fail'} ${replay?.view === 'answer' ? 'answer' : ''}`} role="dialog" aria-label="라운드 결과">
       <div className="res-head">
         <h3>{r.void ? '무효 라운드' : r.practice ? (r.ok ? '완성!' : '해답') : r.ok ? '성공!' : '실패'}</h3>
-        {!r.void && !r.practice && <b className={`res-delta ${r.ok ? 'delta-plus' : 'delta-minus'}`}>{r.delta > 0 ? `+${r.delta}` : `−${-r.delta}`}</b>}
+        {!r.void && !r.practice && <b className={`res-delta ${r.ok ? 'delta-plus' : 'delta-minus'}`}>{r.delta > 0 ? `+${r.delta}점` : `−${-r.delta}점`}</b>}
         {!r.void && <span className="res-reason">{r.practice
           ? (r.ok ? `${r.used}수 만에 완성${r.exact && r.used <= r.minMoves ? ' · 최소로 풀었어요!' : ` · ${r.exact ? '최소' : '예시 해답'} ${r.minMoves}수`}` : '해답을 한 수씩 볼게요')
           : REASON[r.reason]}</span>}
@@ -623,14 +623,14 @@ function ResultSheet({ state, players, me, toast, replay }) {
           <MyTowers stacks={state.stacks} floors={r.floors} target={r.target} mine={replay.mine} setMine={replay.setMine} />
           <div className="fail-actions">
             <button className="btn answer-btn" onClick={() => replay.setView('answer')}>
-              정답 예시 보기 <small>{r.exact ? `최소 ${r.minMoves}수` : `${r.minMoves}수`}</small>
+              정답 풀이 보기 <small>{r.exact ? `최소 ${r.minMoves}수` : `${r.minMoves}수`}</small>
             </button>
             {r.awaitConfirm === me && <button className="btn primary" onClick={onConfirm}>다음 문제</button>}
           </div>
         </>
       ) : replay ? (
         <>
-          {!r.practice && <button className="link back-mine" onClick={() => replay.setView('mine')}>← 내 오답 다시 보기</button>}
+          {!r.practice && <button className="link back-mine" onClick={() => replay.setView('mine')}>← 내 탑 다시 보기</button>}
           <ReplayCard r={r} replay={replay} onConfirm={r.awaitConfirm === me ? onConfirm : null} />
         </>
       ) : (
@@ -740,7 +740,7 @@ function summaryLines(start, moves) {
 function ReplayCard({ r, replay, onConfirm }) {
   const { k, n, stepTo, states, busy } = replay;
   const [showAll, setShowAll] = useState(false);
-  const header = `정답 예시 ${n}수${r.exact ? '(최소)' : ''} · 시작 모습부터`;
+  const header = `정답 풀이 ${n}수${r.exact ? '(최소)' : ''} · 시작 모습부터`;
   let body;
   if (k < n) {
     const m = r.moves[k];
@@ -748,7 +748,7 @@ function ReplayCard({ r, replay, onConfirm }) {
         const inplace = m.from === m.to;
     body = (
       <>
-        <p className="step-count">{k + 1}번째 수 <small>/ 전체 {n}수</small></p>
+        <p className="step-count">{k + 1}수째 <small>/ 전체 {n}수</small></p>
         <p className="sr-only">{inplace ? `${TOWER[m.from]} 맨 위 ${m.count}개를 제자리에서 뒤집어요.` : `${TOWER[m.from]} 맨 위 ${m.count}개를 ${TOWER[m.to]}로 옮겨요.`}</p>
         <div className="route" aria-hidden="true">
           <span className="tchip from">{m.from + 1}번 탑</span>
@@ -756,7 +756,7 @@ function ReplayCard({ r, replay, onConfirm }) {
           <span className="arrow">{inplace ? '⟲' : '→'}</span>
           <span className="tchip to">{inplace ? '제자리' : `${m.to + 1}번 탑`}</span>
         </div>
-        <p className="step-sub">{inplace ? `맨 위 ${m.count}개 순서를 거꾸로 뒤집어요.` : m.flip ? `${m.count}개를 거꾸로 뒤집어서 올려요.` : `${m.count}개를 순서 그대로 올려요.`}</p>
+        <p className="step-sub">{inplace ? `맨 위 블록 ${m.count}개의 순서를 뒤집어요.` : m.flip ? `블록 ${m.count}개의 순서를 뒤집어 옮겨요.` : `블록 ${m.count}개를 순서 그대로 옮겨요.`}</p>
       </>
     );
   } else {
@@ -769,7 +769,7 @@ function ReplayCard({ r, replay, onConfirm }) {
         <div className="step-blocks">
           {steps.map((s, i) => <Block key={i} id={s.id} className="mini" />)}
         </div>
-        {slot >= 0 && <p className="formula">{formula(states[n][slot])} = <b>{r.target}</b> <small>(× 먼저 계산)</small></p>}
+        {slot >= 0 && <p className="formula">{formula(states[n][slot])} = <b>{r.target}</b>{formula(states[n][slot]).includes('×') && <small> (× 먼저 계산)</small>}</p>}
       </>
     );
   }
@@ -839,7 +839,7 @@ function MyTowers({ stacks, floors, target, mine, setMine }) {
   return (
     <div className="mytowers">
       <div className="mt-head">
-        <b>내 오답</b>
+        <b>내 탑 확인</b>
         <small>누르면 판에서 그 탑을 표시해요</small>
       </div>
       {rows.map(({ st, i, c }) => (
@@ -848,9 +848,9 @@ function MyTowers({ stacks, floors, target, mine, setMine }) {
           <span className="mt-name">{i + 1}번 탑</span>
           <span className="mt-blocks" aria-hidden="true">{st.map((id, k) => <Block key={k} id={id} className="mini" />)}</span>
           <span className="mt-chips">
-            <i className={c.floorsOk ? 'ok' : 'no'}>{c.floorsOk ? '✓' : '✕'} {st.length}층{!c.floorsOk && <small>/{floors}층</small>}</i>
-            <i className={c.shapeOk ? 'ok' : 'no'}>{c.shapeOk ? '✓ 모양' : c.shape === 'top' ? '✕ 맨 위가 기호' : '✕ 중간에 숫자'}</i>
-            <i className={c.valueOk ? 'ok' : 'no'}>{c.value == null ? '✕ 계산 안 됨' : <>{c.valueOk ? '✓' : '✕'} ={c.value}{!c.valueOk && <small>/{target}</small>}</>}</i>
+            <i className={c.floorsOk ? 'ok' : 'no'}>{c.floorsOk ? '✓' : '✕'} {st.length}층{!c.floorsOk && <small> (목표 {floors}층)</small>}</i>
+            <i className={c.shapeOk ? 'ok' : 'no'}>{c.shapeOk ? '✓ 모양' : c.shape === 'top' ? '✕ 맨 위가 숫자 블록이 아님' : '✕ 아래에 숫자 블록이 있음'}</i>
+            <i className={c.valueOk ? 'ok' : 'no'}>{c.value == null ? '✕ 올바른 수식이 아님' : <>{c.valueOk ? '✓' : '✕'} 계산값 {c.value}{!c.valueOk && <small> (타깃 {target})</small>}</>}</i>
           </span>
         </button>
       ))}
