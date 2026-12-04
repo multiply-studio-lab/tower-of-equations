@@ -84,47 +84,30 @@ test('점수: 첫 선언자 ±1, 반선언으로 뺏은 사람 ±2', () => {
   r.dispose();
 });
 
-test('선언한 수 안에 완성하면 그 순간 성공', () => {
+test('정확히 선언한 수: 일찍 완성돼도 남은 수를 다 써야 판정, 시간 초과면 따로 알림', () => {
   const { r, a, b } = challengeRoom();
   r.phase = 'buzz';
   (r.doBuzz(a), r.doDeclare(a, 5)); r.doBid(b, 'pass'); r.startChallenge();
-  r.doMove(a, SOL[0]); r.doMove(a, SOL[1]);
-  assert.equal(r.phase, 'challenge');
-  r.doMove(a, SOL[2]);
-  assert.equal(r.phase, 'judge', '3수째 완성 → 바로 판정');
-  assert.equal(r.result.ok, true);
-  assert.equal(r.result.used, 3);
+  for (const m of SOL) r.doMove(a, m);
+  assert.equal(r.phase, 'challenge', '3수째 완성이어도 5수 선언이면 계속');
+  r.judge(false, 'timeout');
+  assert.equal(r.result.ok, false);
+  assert.equal(r.result.reason, 'complete_early');
   r.dispose();
 });
 
-test('되돌리기: 대결은 방금 둔 수 한 번만, 연습은 언제든', () => {
-  let { r, a, b } = challengeRoom();
-  r.phase = 'buzz';
-  (r.doBuzz(a), r.doDeclare(a, 3)); r.doBid(b, 'pass'); r.startChallenge();
-  const before = JSON.stringify(r.stacks);
-  r.doMove(a, SOL[0]);
-  assert.equal(r.undo(b), 'bad_phase', '도전자만');
-  assert.equal(r.undo(a), null);
-  assert.equal(JSON.stringify(r.stacks), before);
-  assert.equal(r.challenge.used, 0);
-  assert.equal(r.undo(a), 'nothing_to_undo');
-  r.doMove(a, SOL[0]);
-  r.challenge.lastMoveAt -= 10_000;
-  assert.equal(r.undo(a), 'undo_expired', '시간 지나면 못 되돌림');
-  r.dispose();
-
-  ({ r, a } = challengeRoom());
+test('빠른 연습: 수 제한 없이, 완성되는 순간 성공하고 [다음 문제]를 기다림', () => {
+  const { r, a } = challengeRoom();
   r.solo = true; r.settings.practice = true;
   r.startPractice();
   assert.equal(r.phase, 'challenge');
   assert.equal(r.challenge.limit, null);
-  r.doMove(a, SOL[0]); r.doMove(a, SOL[1]);
-  r.challenge.lastMoveAt -= 10_000;
-  assert.equal(r.undo(a), null); assert.equal(r.undo(a), null);
+  r.doMove(a, SOL[0]);
+  assert.equal(r.restart(a), null, '처음부터');
   assert.equal(r.challenge.used, 0);
   for (const m of SOL) r.doMove(a, m);
   assert.equal(r.result.ok, true);
-  assert.equal(r.result.awaitConfirm, a, '연습은 성공해도 [다음 문제]를 기다림');
+  assert.equal(r.result.awaitConfirm, a);
   assert.equal(r.players.get(a).score, 1);
   r.dispose();
 });

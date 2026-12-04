@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {
   validateMove, applyMove, findComplete, evalTower, randomStart, describeMove, DIFFICULTY,
 } from '../shared/game.js';
-import { solveInWorker, hintInWorker } from './solverPool.js';
+import { solveInWorker } from './solverPool.js';
 
 const SCALE = Number(process.env.TIME_SCALE || 1); // 테스트에서 시간을 줄이는 배율
 const T = {
@@ -17,7 +17,6 @@ const T = {
   voidRound: 4000,
   graceChallenger: 20_000,
   graceOther: 60_000,
-  undoWindow: 3000, // 대결에서 방금 둔 수를 되돌릴 수 있는 시간
   confirmMax: 10 * 60_000, // 실패 해설 확인을 아무도 안 누를 때 최대 대기
   lobbyDrop: 60_000,
 };
@@ -178,6 +177,7 @@ export class Room {
     this.timer = null;
     this.phase = phase;
     this.deadlineAt = dur ? Date.now() + dur : null;
+    this.phaseDur = dur || null;
     this.preview = null;
   }
 
@@ -190,7 +190,7 @@ export class Room {
     const cap = this.settings.roundCap;
     if (cap && this.round >= cap) return this.endGame('round_cap');
     this.round++;
-    this.buzz = null; this.bids = {}; this.lowest = null; this.challenge = null; this.result = null; this.hint = null;
+    this.buzz = null; this.bids = {}; this.lowest = null; this.challenge = null; this.result = null;
     this.problem = null;
     this.setPhase(PHASE.PREPARE);
     this.broadcast();
@@ -367,31 +367,16 @@ export class Room {
     this.challenge.hist.push(this.stacks);
     this.stacks = applyMove(this.stacks, mv);
     this.challenge.used++;
-    this.challenge.lastMoveAt = Date.now();
     this.challenge.log.push({ move: mv, text });
     this.preview = null;
-    this.hint = null;
     this.io.to(this.code).emit('fx', { type: 'move', move: mv, text });
-    // 선언한 수 안에 완성되면 그 순간 성공. 수를 다 썼는데 미완성이면 실패.
+    // 대결: 선언한 수를 정확히 다 썼을 때만 판정 (더 일찍 완성돼도 남은 수를 채워야 함)
+    // 연습: 수 제한이 없으니 완성되는 순간 성공
     const done = findComplete(this.stacks, this.problem.floors, this.problem.target);
-    if (done !== -1) { this.judge(true, 'complete', done); return null; }
-    if (this.challenge.limit != null && this.challenge.used >= this.challenge.limit) { this.judge(false, 'not_complete'); return null; }
-    this.broadcast();
-    return null;
-  }
-
-  /** 되돌리기: 연습은 언제든, 대결은 방금 둔 수만 3초 안에 */
-  undo(pid) {
-    const c = this.challenge;
-    if (this.phase !== PHASE.CHALLENGE || c?.pid !== pid) return 'bad_phase';
-    if (!c.hist.length) return 'nothing_to_undo';
-    if (!c.practice && (c.undone === c.used || Date.now() - c.lastMoveAt > ms('undoWindow'))) return 'undo_expired';
-    this.stacks = c.hist.pop();
-    c.used--;
-    c.log.pop();
-    if (!c.practice) c.undone = c.used; // 대결에서는 한 번 되돌린 뒤 연달아 되돌리지 못하게
-    this.hint = null;
-    this.io.to(this.code).emit('fx', { type: 'undo' });
+    if (this.challenge.limit == null) { if (done !== -1) { this.judge(true, 'complete', done); return null; } }
+    else if (this.challenge.used >= this.challenge.limit) {
+      this.judge(done !== -1, done !== -1 ? 'complete' : 'not_complete', done); return null;
+    }
     this.broadcast();
     return null;
   }
@@ -401,28 +386,8 @@ export class Room {
     const c = this.challenge;
     if (this.phase !== PHASE.CHALLENGE || c?.pid !== pid || !c.practice) return 'bad_phase';
     this.stacks = this.roundStart.map((x) => x.slice());
-    c.hist = []; c.log = []; c.used = 0; this.hint = null;
+    c.hist = []; c.log = []; c.used = 0;
     this.broadcast();
-    return null;
-  }
-
-  /** 연습: 다음 한 수 힌트. 해답 길 위에 있으면 바로, 벗어났으면 지금 모습에서 3수 안의 길을 찾는다 */
-  askHint(pid) {
-    const c = this.challenge;
-    if (this.phase !== PHASE.CHALLENGE || c?.pid !== pid || !c.practice) return 'bad_phase';
-    c.hints = (c.hints || 0) + 1;
-    let st = this.roundStart;
-    const key = JSON.stringify(this.stacks);
-    for (let i = 0; i < this.problem.solution.length; i++) {
-      if (JSON.stringify(st) === key) { this.hint = { move: this.problem.solution[i] }; this.broadcast(); return null; }
-      st = applyMove(st, this.problem.solution[i]);
-    }
-    const round = this.round, used = c.used;
-    hintInWorker(this.stacks, this.problem.floors, this.problem.target).then((path) => {
-      if (this.round !== round || this.phase !== PHASE.CHALLENGE || this.challenge?.used !== used) return;
-      this.hint = path && path.length ? { move: path[0] } : { none: true };
-      this.broadcast();
-    }).catch(() => {});
     return null;
   }
 
@@ -459,6 +424,10 @@ export class Room {
 
   judge(ok, reason, slot = -1) {
     if (this.phase !== PHASE.CHALLENGE && this.phase !== PHASE.DECLARE) return;
+    // 시간 초과인데 탑은 완성돼 있으면: 선언한 수를 다 안 써서 실패한 것 (헷갈리지 않게 따로 알림)
+    if (!ok && reason === 'timeout' && this.phase === PHASE.CHALLENGE && this.challenge.limit != null
+      && this.challenge.used < this.challenge.limit
+      && findComplete(this.stacks, this.problem.floors, this.problem.target) !== -1) reason = 'complete_early';
     const c = this.challenge;
     const p = this.players.get(c.pid);
     // 첫 선언자(버저)가 그대로 도전하면 ±1, 2분 동안 더 낮은 횟수로 도전권을 뺏었으면 ±2
@@ -470,7 +439,7 @@ export class Room {
     const tower = slot >= 0 ? this.stacks[slot] : null;
     this.result = {
       ok, reason, pid: c.pid, declared: c.limit, used: c.used, slot, stolen, delta: ok ? points : -points,
-      practice: !!c.practice, hints: c.hints || 0,
+      practice: !!c.practice,
       value: tower ? evalTower(tower).value : null,
       minMoves: this.problem.minMoves,
       exact: this.problem.exact !== false,
@@ -558,6 +527,7 @@ export class Room {
       settings: this.settings,
       serverNow: Date.now(),
       deadlineAt: this.deadlineAt,
+      phaseDur: this.phaseDur,
       players: this.order.map((id) => {
         const p = this.players.get(id);
         return {
@@ -575,11 +545,8 @@ export class Room {
       bidsClosing: !!this.bidsClosing,
       challenge: this.challenge && {
         pid: this.challenge.pid, limit: this.challenge.limit, used: this.challenge.used, log: this.challenge.log,
-        practice: !!this.challenge.practice, canUndo: this.challenge.hist.length > 0
-          && (this.challenge.practice || (this.challenge.undone !== this.challenge.used && Date.now() - this.challenge.lastMoveAt < ms('undoWindow'))),
-        undoUntil: this.challenge.practice ? null : (this.challenge.lastMoveAt || 0) + ms('undoWindow'),
+        practice: !!this.challenge.practice,
       },
-      hint: this.phase === PHASE.CHALLENGE ? this.hint : null,
       practice: this.isPractice(),
       preview: this.preview,
       result: revealSolution ? this.result : null,

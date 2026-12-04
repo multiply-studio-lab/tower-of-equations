@@ -181,7 +181,7 @@ test('혼자 하기: 혼자 시작, 버저 후 바로 도전, 다른 사람은 �
   a.disconnect(); other.disconnect();
 });
 
-test('빠른 연습: 버저 없이 바로 풀기, 힌트·되돌리기, 성공해도 [다음 문제]를 기다림', async () => {
+test('빠른 연습: 버저 없이 바로 풀고, 성공해도 [다음 문제]를 기다림', async () => {
   const a = client();
   const ra = await call(a, 'create', { nick: '연습', solo: true });
   assert.ok(ra.ok);
@@ -190,17 +190,8 @@ test('빠른 연습: 버저 없이 바로 풀기, 힌트·되돌리기, 성공�
   const st = await waitState(a, (s) => s.phase === 'challenge');
   assert.equal(st.challenge.practice, true);
   assert.equal(st.challenge.limit, null, '수 제한 없음');
-  assert.ok((await call(a, 'hint')).ok);
-  const h = await waitState(a, (s) => !!s.hint);
-  assert.ok(h.hint.move, '첫 수 힌트');
-  assert.ok((await call(a, 'move', h.hint.move)).ok);
   const sol = minMoves(st.stacks, st.problem.floors, st.problem.target);
-  let cur = await waitState(a, (s) => s.phase !== 'challenge' || s.challenge.used >= 1);
-  if (cur.phase === 'challenge') {
-    assert.ok((await call(a, 'undo')).ok, '연습은 되돌리기 가능');
-    await waitState(a, (s) => s.challenge.used === 0);
-    for (const m of sol.moves) assert.ok((await call(a, 'move', m)).ok);
-  }
+  for (const m of sol.moves) assert.ok((await call(a, 'move', m)).ok);
   const j = await waitState(a, (s) => s.phase === 'judge');
   assert.equal(j.result.ok, true);
   assert.equal(j.result.awaitConfirm, j.players[0].id);

@@ -90,6 +90,13 @@ export default function App() {
         ? <Lobby state={state} me={me} onLeave={leave} toast={showToast} />
         : <Game state={state} me={me} now={now} fx={fx} preview={preview} toast={showToast} onLeave={leave} />)}
       {toast && <div className={`toast ${toast.kind}`} role="alert">{toast.text}</div>}
+      {inRoom && state.phase !== 'lobby' && (
+        <div className="rotate-hint" role="alert">
+          <span className="rotate-icon" aria-hidden="true">📱</span>
+          <b>폰을 세로로 돌려 주세요</b>
+          <small>탑이 높게 쌓이는 게임이라 세로 화면에서 잘 보여요</small>
+        </div>
+      )}
     </div>
   );
 }
