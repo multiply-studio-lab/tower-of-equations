@@ -384,6 +384,9 @@ export class Room {
 
   judge(ok, reason, slot = -1) {
     if (this.phase !== PHASE.CHALLENGE && this.phase !== PHASE.DECLARE) return;
+    // 시간 초과인데 탑은 완성돼 있으면: 선언한 수를 다 안 써서 실패한 것 (헷갈리지 않게 따로 알림)
+    if (!ok && reason === 'timeout' && this.phase === PHASE.CHALLENGE && this.challenge.used < this.challenge.limit
+      && findComplete(this.stacks, this.problem.floors, this.problem.target) !== -1) reason = 'complete_early';
     const c = this.challenge;
     const p = this.players.get(c.pid);
     // 첫 선언자(버저)가 그대로 도전하면 ±1, 2분 동안 더 낮은 횟수로 도전권을 뺏었으면 ±2

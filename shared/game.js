@@ -16,6 +16,18 @@ const SYM = ['', '+', '−', '×'];
 export function blockLabel(id) {
   return SYM[kindOf(id)] + valueOf(id);
 }
+/** 탑을 일반 수식으로: [5, ×2, +3] → "5 × 2 + 3" (곱하기 먼저 계산하는 게 그대로 보인다) */
+export function formula(stack) {
+  return stack.map((id, i) => (i === 0 || isNum(id) ? String(valueOf(id)) : `${SYM[kindOf(id)]} ${valueOf(id)}`)).join(' ');
+}
+/** 완성 조건을 왜 못 맞췄는지 */
+export function towerProblem(stack, floors, target) {
+  if (stack.length !== floors) return `${stack.length}층이라 높이가 달라요`;
+  if (!isNum(stack[0])) return '맨 위가 숫자 블록이 아니에요';
+  if (stack.slice(1).some(isNum)) return '숫자 블록이 2개 이상이에요';
+  const v = evalTower(stack).value;
+  return v === target ? null : `값이 ${v}라 ${target}이 아니에요`;
+}
 const SPOKEN = ['', '더하기 ', '빼기 ', '곱하기 '];
 export function blockSpoken(id) {
   return SPOKEN[kindOf(id)] + valueOf(id);

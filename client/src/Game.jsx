@@ -1,9 +1,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { call, socket, errText } from './net.js';
 import { Block } from './Block.jsx';
-import { evalTower, evalSteps, blockLabel, DIFFICULTY, findComplete, applyMove } from '../../shared/game.js';
+import { evalTower, evalSteps, blockLabel, DIFFICULTY, findComplete, applyMove, formula, towerProblem } from '../../shared/game.js';
 
-const TOWER = ['왼쪽 탑', '두 번째 탑', '세 번째 탑', '오른쪽 탑'];
+const TOWER = ['1번 탑', '2번 탑', '3번 탑', '4번 탑'];
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const PHASE_LABEL = {
@@ -11,7 +11,7 @@ const PHASE_LABEL = {
 };
 const REASON = {
   complete: '완성!', not_complete: '선언한 수를 다 썼지만 완성되지 않았어요', out_of_moves: '선언한 수를 다 썼어요',
-  timeout: '시간 초과', give_up: '포기', disconnect: '연결이 끊겼어요', no_declare: '2분 안에 몇 수로 할지 정하지 못했어요',
+  timeout: '시간 초과', complete_early: '탑은 완성됐지만 선언한 수를 다 쓰지 않았어요', give_up: '포기', disconnect: '연결이 끊겼어요', no_declare: '2분 안에 몇 수로 할지 정하지 못했어요',
 };
 
 function useTick(ms = 250) {
@@ -287,7 +287,7 @@ function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highl
               ))}
             </div>
             <div className="base" aria-label={`자리 ${i + 1}${ev?.valid ? `, 값 ${ev.value}` : ''}`}>
-              <span className="slotnum">{guideTag ? <em className={`gtag ${guideTag === '도착' ? 'to' : ''}`}>{guideTag}</em> : i + 1}</span>
+              <span className="slotnum">{i + 1}</span>
               <span className="eq">= {ev?.valid ? ev.value : ''}</span>
               <span className="h">{real.length}층</span>
             </div>
@@ -480,6 +480,7 @@ function ResultSheet({ state, players, me, toast, replay }) {
           ))}
         </div>
       )}
+      {replay && r.declared != null && <MyTowers stacks={state.stacks} floors={r.floors} target={r.target} />}
       {replay ? <ReplayCard r={r} replay={replay} /> : (
         <div className="solution">
           {r.exact ? <><b>최소 {r.minMoves}수</b> 해답 예시</> : <><b>{r.minMoves}수</b> 해답 예시 <small>(더 짧은 해가 있을 수도 있어요)</small></>}
@@ -587,7 +588,7 @@ function summaryLines(start, moves) {
 function ReplayCard({ r, replay }) {
   const { k, n, stepTo, states, busy } = replay;
   const [showAll, setShowAll] = useState(false);
-  const header = r.exact ? `최소 ${n}수 해답` : `${n}수 해답 (더 짧은 해가 있을 수도 있어요)`;
+  const header = `정답 예시 ${n}수${r.exact ? ' (최소)' : ''} · 이번 판 시작 모습부터`;
   let body;
   if (k < n) {
     const m = r.moves[k];
@@ -597,10 +598,10 @@ function ReplayCard({ r, replay }) {
     body = (
       <>
         <p className="step-count">{k + 1} / {n}단계 · 블록 {m.count}개</p>
-        <p className="step-title">{inplace ? `${TOWER[m.from]}의 맨 위 ${m.count}개를 뒤집어요.` : `${TOWER[m.from]}에서 ${m.count}개를 꺼내요.`}</p>
+        <p className="step-title">{inplace ? `${TOWER[m.from]} 맨 위 ${m.count}개를 제자리에서 뒤집어요.` : `${TOWER[m.from]} 맨 위 ${m.count}개 → ${TOWER[m.to]}`}</p>
         <div className="step-blocks" aria-label={`옮기는 블록: ${placed.map(blockLabel).join(', ')}`}>
           {placed.map((id, i) => <Block key={i} id={id} className="mini" />)}
-          {!inplace && <span className="step-to">→ {TOWER[m.to]}</span>}
+          
         </div>
         <p className="step-sub">{inplace ? '블록 순서가 반대로 바뀌어요.' : m.flip ? `${TOWER[m.to]} 위에 순서를 뒤집어 올려놓아요.` : `${TOWER[m.to]} 위에 순서 그대로 올려놓아요.`}</p>
       </>
@@ -611,11 +612,11 @@ function ReplayCard({ r, replay }) {
     body = (
       <>
         <p className="step-count">완성 · {n}수</p>
-        <p className="step-title">{slot >= 0 ? `${TOWER[slot]}이 ${r.target}이 돼요!` : '완성!'}</p>
+        <p className="step-title">{slot >= 0 ? `${TOWER[slot]} 완성!` : '완성!'}</p>
         <div className="step-blocks">
           {steps.map((s, i) => <Block key={i} id={s.id} className="mini" />)}
-          {steps.length > 0 && <b className="eqv">= {steps[steps.length - 1].value}</b>}
         </div>
+        {slot >= 0 && <p className="formula">{formula(states[n][slot])} = <b>{r.target}</b> <small>(× 먼저 계산)</small></p>}
       </>
     );
   }
@@ -652,6 +653,22 @@ function Preparing({ round, difficulty }) {
         <p className="prep-title">{round > 1 ? `Round ${round}` : '첫 문제'} 만드는 중…</p>
         <p className="prep-sub">풀 수 있는 문제만 골라 내요{difficulty === 'hard' ? ' · 어려움은 조금 더 걸려요' : ''}{sec >= 3 ? ` · ${sec}초` : ''}</p>
       </div>
+    </div>
+  );
+}
+
+/** 실패했을 때 내 탑이 왜 안 됐는지: 목표 높이 탑의 수식과 값 */
+function MyTowers({ stacks, floors, target }) {
+  const same = stacks.map((s, i) => ({ s, i })).filter((x) => x.s.length === floors);
+  return (
+    <div className="mytowers">
+      <b>내 탑</b>
+      {same.length === 0
+        ? <span> 목표 높이({floors}층)인 탑이 없었어요.</span>
+        : same.map(({ s, i }) => {
+          const why = towerProblem(s, floors, target);
+          return <div key={i}>{TOWER[i]}: {evalTower(s).valid ? `${formula(s)} = ${evalTower(s).value}` : s.map(blockLabel).join(' ')}{why && <em> · {why}</em>}</div>;
+        })}
     </div>
   );
 }
