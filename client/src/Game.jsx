@@ -106,7 +106,7 @@ export default function Game({ state, me, now, fx, preview, toast, onLeave, init
       <PlayerStrip state={state} me={me} />
       <Board stacks={state.stacks} view={view} onBlock={pickBlock} onColumn={pickColumn}
         interactive={myChallenge} showValues={showValues} highlight={resultSlot} floors={state.problem?.floors} />
-      {state.phase === 'judge' && state.result ? <ResultSheet state={state} players={players} />
+      {state.phase === 'judge' && state.result ? <ResultSheet state={state} players={players} me={me} toast={toast} />
         : state.phase === 'end' ? <EndSheet state={state} me={me} players={players} toast={toast} onLeave={onLeave} />
           : <ActionBar state={state} me={me} meP={meP} players={players} left={left} toast={toast}
             sel={sel} dest={dest} flip={flip} setFlip={setFlip} setDest={setDest} reset={reset} confirmMove={confirmMove} />}
@@ -389,7 +389,8 @@ function Reveal({ problem, round }) {
   );
 }
 
-function ResultSheet({ state, players }) {
+function ResultSheet({ state, players, me, toast }) {
+  const onConfirm = async () => { const r2 = await call('confirm'); if (r2.error) toast(errText(r2.error)); };
   const r = state.result;
   const p = players[r.pid];
   const steps = r.ok && r.slot >= 0 ? evalSteps(state.stacks[r.slot]) : [];
@@ -414,6 +415,9 @@ function ResultSheet({ state, players }) {
         {r.exact ? <><b>최소 {r.minMoves}수</b> 해답 예시</> : <><b>{r.minMoves}수</b> 해답 예시 <small>(더 짧은 해가 있을 수도 있어요)</small></>}
         <ol>{r.solution.map((t, i) => <li key={i}>{t}</li>)}</ol>
       </div>
+      {r.awaitConfirm && (r.awaitConfirm === me
+        ? <div className="confirm-bar"><button className="btn primary big" onClick={onConfirm}>확인하고 다음 문제</button></div>
+        : <p className="confirm-wait">P{players[r.awaitConfirm]?.num} {players[r.awaitConfirm]?.nick}님이 해설을 보는 중… 확인을 누르면 다음 문제로 넘어가요.</p>)}
     </div>
   );
 }

@@ -95,6 +95,8 @@ test('세 명이 방을 만들고 한 판: 버저 → 입찰 → 최저 입찰�
   assert.ok(r.ok);
   const j2 = await waitState(a, (s) => s.phase === 'judge' && s.round === 2);
   if (!j2.result.ok) {
+    assert.equal(j2.result.awaitConfirm, rb.pid, '실패하면 도전자 확인 대기');
+    assert.ok((await call(b, 'confirm')).ok);
     assert.equal(j2.result.reason, 'not_complete');
     assert.equal(j2.players.find((p) => p.id === rb.pid).score, -1);
   }

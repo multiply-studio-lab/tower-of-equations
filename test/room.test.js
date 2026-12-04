@@ -122,3 +122,27 @@ test('버저 후 2분 안에 수를 못 정하면 −1', () => {
   assert.equal(r.players.get(a).score, -1);
   r.dispose();
 });
+
+test('실패하면 도전자가 [확인]을 눌러야 다음 판, 성공은 자동', () => {
+  let { r, a, b } = challengeRoom();
+  r.phase = 'buzz';
+  r.doBuzz(a); r.doDeclare(a, 2); r.doBid(b, 'pass'); r.startChallenge();
+  r.doMove(a, SOL[0]); r.doMove(a, SOL[1]); // 2수 썼지만 미완성 → 실패
+  assert.equal(r.result.ok, false);
+  assert.equal(r.result.awaitConfirm, a);
+  assert.equal(r.deadlineAt, null, '시간 제한 없이 기다림');
+  assert.equal(r.confirm(b), 'not_challenger', '도전자만 확인');
+  assert.equal(r.phase, 'judge');
+  assert.equal(r.confirm(a), null);
+  assert.equal(r.phase, 'prepare', '확인 → 다음 문제 준비');
+  r.dispose();
+
+  ({ r, a, b } = challengeRoom());
+  r.phase = 'buzz';
+  r.doBuzz(a); r.doDeclare(a, 3); r.doBid(b, 'pass'); r.startChallenge();
+  for (const m of SOL) r.doMove(a, m);
+  assert.equal(r.result.ok, true);
+  assert.equal(r.result.awaitConfirm, undefined, '성공은 기다리지 않음');
+  assert.ok(r.deadlineAt);
+  r.dispose();
+});

@@ -79,7 +79,13 @@ const SCENES = {
   'judge-fail': {
     title: '판정 — 실패', game: S({
       phase: 'judge', stacks: AFTER1, ...bidState, challenge: challenge('c', 1),
-      result: { ok: false, reason: 'timeout', pid: 'c', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution, stolen: true, delta: -2 },
+      result: { ok: false, reason: 'timeout', pid: 'a', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution, stolen: true, delta: -2, awaitConfirm: 'a' },
+    }),
+  },
+  'judge-fail-watch': {
+    title: '판정 — 실패 (다른 사람 화면)', me: 'b', game: S({
+      phase: 'judge', stacks: AFTER1, ...bidState, challenge: challenge('a', 1),
+      result: { ok: false, reason: 'timeout', pid: 'a', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution, stolen: true, delta: -2, awaitConfirm: 'a' },
     }),
   },
   'judge-void': {

@@ -17,6 +17,7 @@ const T = {
   voidRound: 4000,
   graceChallenger: 20_000,
   graceOther: 60_000,
+  confirmMax: 10 * 60_000, // 실패 해설 확인을 아무도 안 누를 때 최대 대기
   lobbyDrop: 60_000,
 };
 const ms = (k) => Math.max(50, Math.round(T[k] * SCALE));
@@ -99,6 +100,8 @@ export class Room {
     clearTimeout(p.dropTimer);
     if (this.phase === PHASE.LOBBY || this.phase === PHASE.END) {
       p.dropTimer = setTimeout(() => this.removePlayer(p.id), ms('lobbyDrop'));
+    } else if (this.phase === PHASE.JUDGE && this.result?.awaitConfirm === p.id) {
+      p.dropTimer = setTimeout(() => { if (!p.connected) this.proceed(); }, ms('graceChallenger'));
     } else if (this.phase === PHASE.CHALLENGE && this.challenge?.pid === p.id) {
       // 도전자: 20초 유예, 도전 타이머는 계속 흐른다
       p.dropTimer = setTimeout(() => {
@@ -223,10 +226,11 @@ export class Room {
 
   voidRound() {
     this.result = { void: true, minMoves: this.problem.minMoves, exact: this.problem.exact !== false, solution: this.describeSolution() };
+    this.afterJudge = () => this.nextRound();
     this.setPhase(PHASE.JUDGE, ms('voidRound'));
     this.startPrefetch();
     this.broadcast();
-    this.after(ms('voidRound'), () => this.nextRound());
+    this.after(ms('voidRound'), () => this.proceed());
   }
 
   // ---------- 버저와 입찰 ----------
@@ -395,10 +399,28 @@ export class Room {
     };
     const end = this.endCheck();
     this.result.tieContinue = end === 'tie';
-    this.setPhase(PHASE.JUDGE, ms('judge'));
+    this.afterJudge = () => (end === 'end' ? this.endGame('win_score') : this.nextRound());
+    // 실패하면 도전자가 해설을 보고 [확인]을 눌러야 다음 판으로 (연결이 끊긴 도전자는 기다리지 않음)
+    const wait = !ok && p && p.connected;
+    if (wait) this.result.awaitConfirm = c.pid;
+    this.setPhase(PHASE.JUDGE, wait ? null : ms('judge'));
     if (end !== 'end') this.startPrefetch();
     this.broadcast();
-    this.after(ms('judge'), () => (end === 'end' ? this.endGame('win_score') : this.nextRound()));
+    this.after(wait ? ms('confirmMax') : ms('judge'), () => this.proceed());
+  }
+
+  proceed() {
+    if (this.phase !== PHASE.JUDGE || !this.afterJudge) return;
+    const next = this.afterJudge;
+    this.afterJudge = null;
+    next();
+  }
+
+  confirm(pid) {
+    if (this.phase !== PHASE.JUDGE || !this.result?.awaitConfirm) return 'bad_phase';
+    if (this.result.awaitConfirm !== pid) return 'not_challenger';
+    this.proceed();
+    return null;
   }
 
   /** 'end' | 'tie'(목표 점수 도달했지만 최하위 동률 → 계속) | null */

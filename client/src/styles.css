@@ -468,3 +468,8 @@ html.badge-safe { --badge-safe: 64px; }
 }
 /* 종료 화면 버튼은 결과 목록을 스크롤해도 늘 보이게 */
 .sheet.end .end-actions { position: sticky; bottom: -.8rem; background: var(--card); padding: .5rem 0 .2rem; margin-top: .3rem; }
+
+/* 실패 해설 확인 */
+.confirm-bar { position: sticky; bottom: -.8rem; background: var(--card); padding: .55rem 0 .2rem; margin-top: .3rem; }
+.confirm-bar .btn.big { min-height: 48px; font-size: 1.1rem; }
+.confirm-wait { margin: .5rem 0 0; text-align: center; color: var(--ink-soft); font-weight: 600; font-size: .88rem; }

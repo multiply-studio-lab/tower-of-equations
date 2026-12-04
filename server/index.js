@@ -130,6 +130,7 @@ io.on('connection', (socket) => {
   roomAction('pass', (r, pid) => r.doBid(pid, 'pass'));
   roomAction('move', (r, pid, d) => r.doMove(pid, d));
   roomAction('giveUp', (r, pid) => r.giveUp(pid));
+  roomAction('confirm', (r, pid) => r.confirm(pid));
   roomAction('lobby', (r, pid) => r.backToLobby(pid));
   socket.on('preview', (d) => { const c = ctx(); if (c && allow()) c.room.doPreview(c.pid, d ?? null); });
   socket.on('ping2', (t, ack) => typeof ack === 'function' && ack({ t, serverNow: Date.now() }));
