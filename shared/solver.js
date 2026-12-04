@@ -199,6 +199,15 @@ export function minMoves(start, floors, target) {
 
 const ORDER = ['hard', 'normal', 'easy'];
 
+/** 층수를 먼저 고르게(후보가 있는 층수 중 균등) 뽑고, 그 층수 안에서 후보를 뽑는다 → 낮은 층만 몰리지 않게 */
+function pickByFloor(cands, rng) {
+  const by = new Map();
+  for (const c of cands) (by.get(c.f) || by.set(c.f, []).get(c.f)).push(c);
+  const floors = [...by.keys()];
+  const list = by.get(floors[Math.floor(rng() * floors.length)]);
+  return list[Math.floor(rng() * list.length)];
+}
+
 /**
  * 난이도에 맞는 문제를 고른다. 맞는 게 없으면 한 단계씩 낮춘다.
  * @returns {{target:number, floors:number, minMoves:number, solution:object[], difficulty:string, ms:number}|null}
@@ -225,7 +234,7 @@ export function makeProblem(start, difficulty = 'normal', rng = Math.random) {
       cands.push({ f, v, e });
     }
     if (cands.length) {
-      const c = cands[Math.floor(rng() * cands.length)];
+      const c = pickByFloor(cands, rng);
       return { target: c.v, floors: c.f, minMoves: c.e.depth, exact: true, solution: pathTo(nodes, c.e), difficulty: dk, ms };
     }
   }
@@ -268,7 +277,7 @@ export function makeHard(start, rng = Math.random, { walks = 20000, minLen = 5, 
   const all = [...cands.values()];
   const long = all.filter((x) => x.path.length >= 6);
   const list = long.length ? long : all;
-  const c = list[Math.floor(rng() * list.length)];
+  const c = pickByFloor(list, rng);
   return {
     target: c.v, floors: c.f, minMoves: c.path.length, exact: c.path.length === minLen,
     solution: c.path, difficulty: 'hard', ms: Date.now() - t0,
