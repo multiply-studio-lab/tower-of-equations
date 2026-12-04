@@ -230,13 +230,16 @@ function TopBar({ state, left, onLeave }) {
           <DoorIcon />
         </button>
         <div className="hud-pill">
-          <div className="hud-seg"><small>ROUND</small><b>{state.round}</b></div>
-          <i aria-hidden="true" />
           <div className="hud-seg target"><small>타깃 넘버</small><b>{p ? p.target : '—'}</b></div>
           <i aria-hidden="true" />
           <div className="hud-seg"><small>목표 층수</small><b>{p ? <>{p.floors}<em>층</em></> : '—'}</b></div>
         </div>
-        <div className="diff-badge">{p ? DIFFICULTY[p.difficulty]?.label : ''}</div>
+        <div className="hud-side">
+          <div className="round-tag" aria-label={`${state.round}라운드${state.settings.roundCap && !state.practice ? ` / ${state.settings.roundCap}라운드` : ''}`}>
+            <small>ROUND</small><span><b>{state.round}</b>{state.settings.roundCap > 0 && !state.practice && <em>/{state.settings.roundCap}</em>}</span>
+          </div>
+          <div className="diff-badge">{p ? DIFFICULTY[p.difficulty]?.label : ''}</div>
+        </div>
       </div>
       <PhaseBar state={state} left={timed ? left : null} />
     </header>

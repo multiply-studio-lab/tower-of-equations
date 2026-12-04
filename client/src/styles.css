@@ -946,3 +946,19 @@ body { word-break: keep-all; overflow-wrap: break-word; }
   .mytowers .mt-row:nth-of-type(2) { display: none; } /* 작은 화면: 가장 가까운 탑 하나만 */
   .mt-head small { display: none; }
 }
+
+/* 라운드: 목표(타깃·층수)와 구분되는 작은 어두운 깃발 모양 */
+.topbar-row { grid-template-columns: 52px 1fr 64px; }
+.hud-side { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
+.round-tag { display: flex; align-items: baseline; justify-content: center; gap: .1rem; min-width: 58px; padding: .2rem .4rem .35rem;
+  background: #2b3190; color: #fff; border-radius: 10px 10px 4px 4px; box-shadow: 0 3px 0 #1d2270;
+  clip-path: polygon(0 0, 100% 0, 100% 82%, 50% 100%, 0 82%); line-height: 1; }
+.round-tag small { font-family: var(--round); font-weight: 700; font-size: .5rem; letter-spacing: .04em; opacity: .7; writing-mode: horizontal-tb; align-self: center; }
+.round-tag b { font-family: var(--round); font-size: 1.15rem; }
+.round-tag em { font-style: normal; font-family: var(--round); font-weight: 700; font-size: .7rem; opacity: .65; }
+.hud-side .diff-badge { font-size: .72rem; padding: .1rem .5rem; }
+@media (max-height: 640px) { .topbar-row { grid-template-columns: 44px 1fr 60px; } .round-tag b { font-size: 1rem; } }
+
+.round-tag { flex-direction: column; align-items: center; min-width: 52px; padding: .22rem .35rem .45rem; gap: .05rem; }
+.round-tag small { font-size: .5rem; }
+.round-tag span { display: flex; align-items: baseline; gap: .05rem; }
