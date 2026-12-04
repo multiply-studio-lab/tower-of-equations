@@ -912,3 +912,37 @@ body { word-break: keep-all; overflow-wrap: break-word; }
   .rotate-icon { font-size: 3rem; animation: tilt 1.6s ease-in-out infinite; }
   @keyframes tilt { 0%, 30% { transform: rotate(90deg); } 60%, 100% { transform: rotate(0deg); } }
 }
+
+/* ---------- 내가 끝낸 탑: 조건별 ✓/✕ 칩 ---------- */
+.mytowers { background: #fff4f5; padding: .45rem .55rem; display: flex; flex-direction: column; gap: .3rem; }
+.mt-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.mt-head b { font-family: var(--kor); font-weight: 400; font-size: .95rem; }
+.mt-head small { font-size: .72rem; color: var(--ink-soft); }
+.mt-row { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: .5rem; row-gap: .25rem; align-items: center;
+  text-align: left; background: #fff; border: 2px solid transparent; border-radius: 12px; padding: .35rem .45rem; cursor: pointer; font: inherit; color: inherit; }
+.mt-row.on { border-color: var(--ink); }
+.mt-name { font-family: var(--kor); font-size: .85rem; white-space: nowrap; }
+.mt-blocks { display: flex; gap: 2px; flex-wrap: wrap; }
+.mt-blocks .block.mini { --block-h: 20px; width: 34px; font-size: .7rem; }
+.mt-chips { grid-column: 1 / -1; display: flex; gap: .3rem; flex-wrap: wrap; }
+.mt-chips i { font-style: normal; font-family: var(--text); font-weight: 700; font-size: .78rem; border-radius: 99px; padding: .08rem .5rem; white-space: nowrap; }
+.mt-chips i.ok { background: #dff7e9; color: #137a45; }
+.mt-chips i.no { background: #ffe1e5; color: #c62842; }
+.mt-chips small { font-weight: 500; opacity: .75; margin-left: .1rem; }
+.column.mark { box-shadow: inset 0 0 0 3px #fff, 0 0 0 3px #ff5a6e; background: rgba(255,90,110,.18); }
+
+.fail-actions { display: flex; gap: .5rem; margin-top: .45rem; }
+.fail-actions .btn { flex: 1; }
+.answer-btn { display: flex; flex-direction: column; line-height: 1.15; }
+.answer-btn small { font-size: .72rem; color: var(--ink-soft); }
+.back-mine { font-size: .85rem; align-self: flex-start; margin: .2rem 0 0; }
+
+/* 정답 예시 보기: 시트를 조금 더 크게, 단계 카드는 잘리지 않게 */
+.sheet.result.fail.answer { max-height: calc(var(--app-h, 100dvh) * .5); }
+.sheet.result.fail.answer .res-head h3 { font-size: 1.2rem; }
+.sheet.result.fail.answer .step { overflow: visible; }
+.sheet.result.fail .fail-actions { order: 10; position: sticky; bottom: -.8rem; background: var(--card); padding: .4rem 0 .5rem; margin-bottom: -.5rem; z-index: 2; flex: none; }
+@media (max-height: 700px) {
+  .mytowers .mt-row:nth-of-type(2) { display: none; } /* 작은 화면: 가장 가까운 탑 하나만 */
+  .mt-head small { display: none; }
+}

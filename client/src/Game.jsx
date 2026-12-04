@@ -130,9 +130,11 @@ export default function Game({ state, me, now, fx, preview, toast, onLeave, init
     return out;
   }, [replayOn, res]);
   const [rk, setRk] = useState(0);
+  const [failView, setFailView] = useState('mine'); // 실패하면 먼저 내 오답, [정답 예시 보기]를 누르면 해설
+  const [mine, setMine] = useState(null); // 내 오답에서 고른 탑
   const [anim, setAnim] = useState(null); // {leave: move} | {land: {col, count}}
   const animTimers = useRef([]);
-  useEffect(() => { setRk(0); setAnim(null); }, [state.round, state.phase]);
+  useEffect(() => { setRk(0); setAnim(null); setMine(null); setFailView(state.result?.practice ? 'answer' : 'mine'); }, [state.round, state.phase]);
   const N = replayOn ? res.moves.length : 0;
   const stepTo = (k) => {
     if (!replayOn || anim?.leave || k < 0 || k > N) return;
@@ -152,9 +154,11 @@ export default function Game({ state, me, now, fx, preview, toast, onLeave, init
     document.body.dataset.mood = mood;
     return () => { document.body.dataset.mood = ''; };
   }, [mood]);
-  const boardStacks = replayOn ? replayStates[rk] : state.stacks;
-  const guide = replayOn && rk < N ? res.moves[rk] : null;
-  if (replayOn && rk === N) resultSlot = findComplete(replayStates[N], res.floors, res.target);
+  const showAnswer = replayOn && failView === 'answer';
+  const myRows = replayOn && !showAnswer ? rankTowers(state.stacks, res.floors, res.target) : [];
+  const boardStacks = showAnswer ? replayStates[rk] : state.stacks;
+  const guide = showAnswer && rk < N ? res.moves[rk] : null;
+  if (showAnswer && rk === N) resultSlot = findComplete(replayStates[N], res.floors, res.target);
 
   return (
     <main className="game">
@@ -163,9 +167,9 @@ export default function Game({ state, me, now, fx, preview, toast, onLeave, init
       <Board stacks={boardStacks} view={view} onBlock={pickBlock} onColumn={pickColumn}
         interactive={myChallenge} showValues={showValues} highlight={resultSlot} floors={state.problem?.floors}
         guide={guide} leaving={!!anim?.leave} landed={anim?.land || landedFx} drag={myChallenge ? drag : null}
-        shake={shake} target={state.problem?.target} coach={myChallenge && !sel && ch?.used === 0} />
+        shake={shake} mark={replayOn && !showAnswer ? (mine ?? myRows[0]?.i ?? null) : null} target={state.problem?.target} coach={myChallenge && !sel && ch?.used === 0} />
       {state.phase === 'judge' && state.result ? <ResultSheet state={state} players={players} me={me} toast={toast}
-          replay={replayOn ? { k: rk, n: N, stepTo, states: replayStates, busy: !!anim?.leave } : null} />
+          replay={replayOn ? { k: rk, n: N, stepTo, states: replayStates, busy: !!anim?.leave, mine: mine ?? myRows[0]?.i ?? null, setMine, view: failView, setView: (v) => { setFailView(v); setRk(0); } } : null} />
         : state.phase === 'end' ? <EndSheet state={state} me={me} players={players} toast={toast} onLeave={onLeave} />
           : <ActionBar state={state} me={me} meP={meP} players={players} left={left} toast={toast}
             sel={sel} dest={dest} setDest={setDest} flip={flip} setFlip={setFlip} reset={reset} flipInPlace={flipInPlace} confirmMove={confirmMove} />}
@@ -290,7 +294,7 @@ function useFitBlockHeight(trayRef, tallest) {
   return bh;
 }
 
-function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highlight, floors, guide, leaving, landed, drag, shake, target, coach }) {
+function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highlight, floors, guide, leaving, landed, drag, shake, target, coach, mark }) {
   const trayRef = useRef(null);
   const tallest = stacks ? Math.max(...stacks.map((s) => s.length)) + (view && view.to != null && view.to !== view.from ? view.count : 0) : 5;
   const bh = useFitBlockHeight(trayRef, tallest);
@@ -374,7 +378,7 @@ function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highl
         const label = `${i + 1}번 탑: ${real.length}층${heightOk ? '(목표 높이)' : ''}, ${ev.valid ? (showValues ? `값 ${ev.value}` : '올바른 수식') : '수식 아님'}. 위에서부터 ${real.map(blockLabel).join(', ') || '비어 있음'}`;
         return (
           <div key={i} data-col={i}
-            className={`column ${isDest ? 'dest' : ''} ${isFrom ? 'from' : ''} ${canDrop ? 'can-drop' : ''} ${highlight === i ? 'win' : ''} ${guide && guide.from === i ? 'guide-from' : ''} ${guide && guide.to === i ? 'guide-to' : ''}`}
+            className={`column ${isDest ? 'dest' : ''} ${isFrom ? 'from' : ''} ${canDrop ? 'can-drop' : ''} ${highlight === i ? 'win' : ''} ${mark === i ? 'mark' : ''} ${guide && guide.from === i ? 'guide-from' : ''} ${guide && guide.to === i ? 'guide-to' : ''}`}
             onClick={() => { if (!suppressClick.current) onColumn(i); }}
             aria-label={label}>
             <div className="stack">
@@ -587,7 +591,7 @@ function ResultSheet({ state, players, me, toast, replay }) {
   const p = players[r.pid];
   const steps = r.ok && r.slot >= 0 ? evalSteps(state.stacks[r.slot]) : [];
   return (
-    <div className={`sheet result ${r.void ? 'void' : r.ok ? 'ok' : 'fail'}`} role="dialog" aria-label="라운드 결과">
+    <div className={`sheet result ${r.void ? 'void' : r.ok ? 'ok' : 'fail'} ${replay?.view === 'answer' ? 'answer' : ''}`} role="dialog" aria-label="라운드 결과">
       <div className="res-head">
         <h3>{r.void ? '무효 라운드' : r.practice ? (r.ok ? '완성!' : '해답') : r.ok ? '성공!' : '실패'}</h3>
         {!r.void && !r.practice && <b className={`res-delta ${r.ok ? 'delta-plus' : 'delta-minus'}`}>{r.delta > 0 ? `+${r.delta}` : `−${-r.delta}`}</b>}
@@ -597,7 +601,7 @@ function ResultSheet({ state, players, me, toast, replay }) {
       </div>
       {r.void
         ? <p>아무도 도전하지 않았어요. 탑은 그대로, 다음 문제로 넘어갑니다.</p>
-        : !r.practice && <p className="res-who">P{p?.num} {p?.nick}{r.declared == null ? '' : ` · ${r.stolen ? '더 적은 수로 도전 · ' : ''}${r.declared}수 선언, ${r.used}수 사용`}</p>}
+        : !r.practice && replay?.view !== 'answer' && <p className="res-who">P{p?.num} {p?.nick}{r.declared == null ? '' : ` · ${r.stolen ? '더 적은 수로 도전 · ' : ''}${r.declared}수 선언, ${r.used}수 사용`}</p>}
       {r.tieContinue && <p className="tie-note">{state.settings.winScore}점 도달! 하지만 최하위가 동률이라 게임을 계속합니다.</p>}
       {steps.length > 0 && (
         <div className="calc">
@@ -609,25 +613,39 @@ function ResultSheet({ state, players, me, toast, replay }) {
           ))}
         </div>
       )}
-      {replay && r.declared != null && !r.practice && <MyTowers stacks={state.stacks} floors={r.floors} target={r.target} />}
-      {replay ? <ReplayCard r={r} replay={replay} /> : (
+      {replay && replay.view === 'mine' && !r.practice ? (
+        <>
+          <MyTowers stacks={state.stacks} floors={r.floors} target={r.target} mine={replay.mine} setMine={replay.setMine} />
+          <div className="fail-actions">
+            <button className="btn answer-btn" onClick={() => replay.setView('answer')}>
+              정답 예시 보기 <small>{r.exact ? `최소 ${r.minMoves}수` : `${r.minMoves}수`}</small>
+            </button>
+            {r.awaitConfirm === me && <button className="btn primary" onClick={onConfirm}>다음 문제</button>}
+          </div>
+        </>
+      ) : replay ? (
+        <>
+          {!r.practice && <button className="link back-mine" onClick={() => replay.setView('mine')}>← 내 오답 다시 보기</button>}
+          <ReplayCard r={r} replay={replay} onConfirm={r.awaitConfirm === me ? onConfirm : null} />
+        </>
+      ) : (
         <div className="solution">
           {r.exact ? <><b>최소 {r.minMoves}수</b> 해답 예시</> : <><b>{r.minMoves}수</b> 해답 예시 <small>(더 짧은 해가 있을 수도 있어요)</small></>}
           <ol>{(r.moves && r.roundStart ? summaryLines(r.roundStart, r.moves) : r.solution).map((t, i) => <li key={i}>{t}</li>)}</ol>
         </div>
       )}
-      {r.awaitConfirm && (() => {
+      {r.awaitConfirm && !(replay && r.awaitConfirm === me && (replay.view === 'mine' || replay.k === replay.n)) && (() => {
         const ch = players[r.awaitConfirm];
         const atEnd = !replay || replay.k === replay.n;
         if (r.awaitConfirm === me) {
           return atEnd
             ? <div className="confirm-bar"><button className="btn primary big" onClick={onConfirm}>다음 문제</button></div>
-            : <p className="confirm-wait"><button className="link" onClick={onConfirm}>해설 건너뛰고 다음 문제</button></p>;
+            : <p className="confirm-wait"><button className="link" onClick={onConfirm}>해설 그만 보고 다음 문제</button></p>;
         }
         if (ch && !ch.connected) {
           return <div className="confirm-bar"><button className="btn big" onClick={onConfirm}>다음 문제로 넘어가기 <small>(P{ch.num} 연결 끊김)</small></button></div>;
         }
-        return <p className="confirm-wait">P{ch?.num} {ch?.nick}님이 해설을 보는 중… 확인을 누르면 다음 문제로 넘어가요.</p>;
+        return <p className="confirm-wait">P{ch?.num} {ch?.nick}님이 확인하면 다음 문제로 넘어가요.</p>;
       })()}
     </div>
   );
@@ -714,7 +732,7 @@ function summaryLines(start, moves) {
 }
 
 /** 실패 해설 카드: 단계 안내 + 이전/다음 */
-function ReplayCard({ r, replay }) {
+function ReplayCard({ r, replay, onConfirm }) {
   const { k, n, stepTo, states, busy } = replay;
   const [showAll, setShowAll] = useState(false);
   const header = `정답 예시 ${n}수${r.exact ? '(최소)' : ''} · 시작 모습부터`;
@@ -762,7 +780,9 @@ function ReplayCard({ r, replay }) {
       <div className="replay-nav">
         <button className="btn" onClick={() => stepTo(k - 1)} disabled={k === 0 || busy} aria-label="이전 이동 보기">◀ 이전</button>
         <span className="replay-dots" aria-hidden="true">{Array.from({ length: n + 1 }, (_, i) => <i key={i} className={i === k ? 'on' : i < k ? 'done' : ''} />)}</span>
-        <button className="btn primary" onClick={() => stepTo(k + 1)} disabled={k === n || busy} aria-label="다음 이동 보기">다음 ▶</button>
+        {k === n && onConfirm
+          ? <button className="btn primary" onClick={onConfirm}>다음 문제</button>
+          : <button className="btn primary" onClick={() => stepTo(k + 1)} disabled={k === n || busy} aria-label="다음 이동 보기">다음 ▶</button>}
       </div>
     </div>
   );
@@ -787,18 +807,48 @@ function Preparing({ round, difficulty }) {
   );
 }
 
-/** 실패했을 때 내 탑이 왜 안 됐는지: 목표 높이 탑의 수식과 값 */
-function MyTowers({ stacks, floors, target }) {
-  const same = stacks.map((s, i) => ({ s, i })).filter((x) => x.s.length === floors);
+/** 실패했을 때 내 탑이 왜 안 됐는지: 목표에 가장 가까운 탑을 조건별 ✓/✕ 칩으로 */
+function towerCheck(st, floors, target) {
+  const ev = evalTower(st);
+  const shape = st.length === 0 ? 'empty' : !isNumId(st[0]) ? 'top' : st.slice(1).some(isNumId) ? 'mid' : 'ok';
+  return {
+    floorsOk: st.length === floors,
+    shapeOk: shape === 'ok',
+    shape,
+    value: ev.valid ? ev.value : null,
+    valueOk: ev.valid && ev.value === target,
+  };
+}
+const isNumId = (id) => id >> 2 === 0;
+/** 목표에 가까운 탑 순서: 맞은 조건 수 → 높이 차이가 작은 순, 최대 2개 */
+function rankTowers(stacks, floors, target) {
+  return stacks.map((st, i) => ({ st, i, c: towerCheck(st, floors, target) }))
+    .filter((x) => x.st.length)
+    .sort((a, b) => (b.c.floorsOk + b.c.shapeOk + b.c.valueOk) - (a.c.floorsOk + a.c.shapeOk + a.c.valueOk)
+      || Math.abs(a.st.length - floors) - Math.abs(b.st.length - floors))
+    .slice(0, 2);
+}
+function MyTowers({ stacks, floors, target, mine, setMine }) {
+  // 목표에 가까운 순: 맞은 조건 수 → 높이 차이가 작은 순, 최대 2개
+  const rows = rankTowers(stacks, floors, target);
   return (
     <div className="mytowers">
-      <b>내 탑</b>
-      {same.length === 0
-        ? <span> 목표 높이({floors}층)인 탑이 없었어요.</span>
-        : same.map(({ s, i }) => {
-          const why = towerProblem(s, floors, target);
-          return <div key={i}>{TOWER[i]}: {evalTower(s).valid ? `${formula(s)} = ${evalTower(s).value}` : s.map(blockLabel).join(' ')}{why && <em> · {why}</em>}</div>;
-        })}
+      <div className="mt-head">
+        <b>내 오답</b>
+        <small>누르면 판에서 그 탑을 표시해요</small>
+      </div>
+      {rows.map(({ st, i, c }) => (
+        <button key={i} className={`mt-row ${mine === i ? 'on' : ''}`} onClick={() => setMine(i)}
+          aria-label={`${i + 1}번 탑, ${st.length}층, ${c.value != null ? `값 ${c.value}` : '수식 아님'}. ${!c.floorsOk ? `목표 ${floors}층이 아님. ` : ''}${!c.shapeOk ? '모양이 맞지 않음. ' : ''}${c.value != null && !c.valueOk ? `목표 ${target}이 아님` : ''}`}>
+          <span className="mt-name">{i + 1}번 탑</span>
+          <span className="mt-blocks" aria-hidden="true">{st.map((id, k) => <Block key={k} id={id} className="mini" />)}</span>
+          <span className="mt-chips">
+            <i className={c.floorsOk ? 'ok' : 'no'}>{c.floorsOk ? '✓' : '✕'} {st.length}층{!c.floorsOk && <small>/{floors}층</small>}</i>
+            <i className={c.shapeOk ? 'ok' : 'no'}>{c.shapeOk ? '✓ 모양' : c.shape === 'top' ? '✕ 맨 위가 기호' : '✕ 중간에 숫자'}</i>
+            <i className={c.valueOk ? 'ok' : 'no'}>{c.value == null ? '✕ 계산 안 됨' : <>{c.valueOk ? '✓' : '✕'} ={c.value}{!c.valueOk && <small>/{target}</small>}</>}</i>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }
