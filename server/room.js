@@ -101,7 +101,7 @@ export class Room {
     if (this.phase === PHASE.LOBBY || this.phase === PHASE.END) {
       p.dropTimer = setTimeout(() => this.removePlayer(p.id), ms('lobbyDrop'));
     } else if (this.phase === PHASE.JUDGE && this.result?.awaitConfirm === p.id) {
-      p.dropTimer = setTimeout(() => { if (!p.connected) this.proceed(); }, ms('graceChallenger'));
+      // 해설 보다가 다른 앱에 다녀오느라 끊길 수 있으니 자동으로 넘기지 않는다 (돌아오면 계속 확인 대기)
     } else if (this.phase === PHASE.CHALLENGE && this.challenge?.pid === p.id) {
       // 도전자: 20초 유예, 도전 타이머는 계속 흐른다
       p.dropTimer = setTimeout(() => {
@@ -225,7 +225,10 @@ export class Room {
   }
 
   voidRound() {
-    this.result = { void: true, minMoves: this.problem.minMoves, exact: this.problem.exact !== false, solution: this.describeSolution() };
+    this.result = {
+      void: true, minMoves: this.problem.minMoves, exact: this.problem.exact !== false, solution: this.describeSolution(),
+      roundStart: this.roundStart, moves: this.problem.solution, target: this.problem.target, floors: this.problem.floors,
+    };
     this.afterJudge = () => this.nextRound();
     this.setPhase(PHASE.JUDGE, ms('voidRound'));
     this.startPrefetch();
@@ -395,13 +398,14 @@ export class Room {
       value: tower ? evalTower(tower).value : null,
       minMoves: this.problem.minMoves,
       exact: this.problem.exact !== false,
+      roundStart: this.roundStart, moves: this.problem.solution, target: this.problem.target, floors: this.problem.floors,
       solution: this.describeSolution(),
     };
     const end = this.endCheck();
     this.result.tieContinue = end === 'tie';
     this.afterJudge = () => (end === 'end' ? this.endGame('win_score') : this.nextRound());
-    // 실패하면 도전자가 해설을 보고 [확인]을 눌러야 다음 판으로 (연결이 끊긴 도전자는 기다리지 않음)
-    const wait = !ok && p && p.connected;
+    // 실패하면 도전자가 해설을 보고 [확인]을 눌러야 다음 판으로
+    const wait = !ok && !!p; // 끊겨 있어도 기다림 (돌아오면 해설을 볼 수 있게, 다른 사람은 넘길 수 있음)
     if (wait) this.result.awaitConfirm = c.pid;
     this.setPhase(PHASE.JUDGE, wait ? null : ms('judge'));
     if (end !== 'end') this.startPrefetch();
@@ -418,7 +422,10 @@ export class Room {
 
   confirm(pid) {
     if (this.phase !== PHASE.JUDGE || !this.result?.awaitConfirm) return 'bad_phase';
-    if (this.result.awaitConfirm !== pid) return 'not_challenger';
+    if (this.result.awaitConfirm !== pid) {
+      const ch = this.players.get(this.result.awaitConfirm);
+      if (ch && ch.connected) return 'not_challenger'; // 도전자가 접속해 있으면 도전자만 넘길 수 있다
+    }
     this.proceed();
     return null;
   }

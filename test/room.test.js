@@ -146,3 +146,18 @@ test('실패하면 도전자가 [확인]을 눌러야 다음 판, 성공은 자�
   assert.ok(r.deadlineAt);
   r.dispose();
 });
+
+test('실패 해설: 도전자 연결이 끊겨도 자동으로 넘어가지 않음, 다른 사람이 넘길 수 있음', async () => {
+  const { r, a, b } = challengeRoom();
+  r.phase = 'buzz';
+  r.doBuzz(a); r.doDeclare(a, 2); r.doBid(b, 'pass'); r.startChallenge();
+  r.doMove(a, SOL[0]); r.doMove(a, SOL[1]);
+  assert.deepEqual(r.result.roundStart, [[1, 8, 6], [14, 5, 2, 4], [11, 12, 15, 10, 0, 9, 3], [13, 7]], '해설용 시작 탑');
+  assert.equal(r.result.moves.length, 0, 'solution 비어 있는 테스트 문제');
+  r.detach(r.players.get(a));
+  await new Promise((res) => setTimeout(res, 50));
+  assert.equal(r.phase, 'judge', '끊겨도 기다림');
+  assert.equal(r.confirm(b), null, '도전자가 없으면 다른 사람이 넘김');
+  assert.equal(r.phase, 'prepare');
+  r.dispose();
+});

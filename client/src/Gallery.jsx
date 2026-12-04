@@ -31,6 +31,8 @@ const base = {
   players, stacks: ROUND7, problem: { target: 4, floors: 3, difficulty: 'normal' },
   buzz: null, bids: {}, lowest: null, bidsClosing: false, challenge: null, preview: null, result: null, final: null,
 };
+const SOLMOVES = [{ from: 0, count: 2, to: 1, flip: false }, { from: 2, count: 4, to: 1, flip: false }, { from: 2, count: 2, to: 0, flip: false }];
+const replay = { roundStart: ROUND7, moves: SOLMOVES, target: 4, floors: 3 };
 const solution = ['자리1 위 2개(3 −2) → 자리2', '자리3 위 4개(−7 ×2 ×7 −5) → 자리2', '자리3 위 2개(2 −3) → 자리1'];
 
 const S = (patch) => ({ ...base, ...patch });
@@ -79,13 +81,13 @@ const SCENES = {
   'judge-fail': {
     title: '판정 — 실패', game: S({
       phase: 'judge', stacks: AFTER1, ...bidState, challenge: challenge('c', 1),
-      result: { ok: false, reason: 'timeout', pid: 'a', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution, stolen: true, delta: -2, awaitConfirm: 'a' },
+      result: { ok: false, reason: 'timeout', pid: 'a', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution, stolen: true, delta: -2, awaitConfirm: 'a', ...replay },
     }),
   },
   'judge-fail-watch': {
     title: '판정 — 실패 (다른 사람 화면)', me: 'b', game: S({
       phase: 'judge', stacks: AFTER1, ...bidState, challenge: challenge('a', 1),
-      result: { ok: false, reason: 'timeout', pid: 'a', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution, stolen: true, delta: -2, awaitConfirm: 'a' },
+      result: { ok: false, reason: 'timeout', pid: 'a', declared: 4, used: 1, slot: -1, value: null, minMoves: 3, solution, stolen: true, delta: -2, awaitConfirm: 'a', ...replay },
     }),
   },
   'judge-void': {
