@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { call, errText } from './net.js';
 import { DIFFICULTY } from '../../shared/game.js';
 import { RulesModal } from './Landing.jsx';
+import Tutorial from './Tutorial.jsx';
 
 export default function Lobby({ state, me, onLeave, toast }) {
   const isHost = state.hostId === me;
   const s = state.settings;
   const [copied, setCopied] = useState(false);
   const [rules, setRules] = useState(false);
+  const [tut, setTut] = useState(false);
   const link = `${location.origin}/?room=${state.code}`;
   const connectedPlayers = state.players.filter((p) => p.connected).length;
   const need = state.solo ? 1 : 2;
@@ -26,11 +28,13 @@ export default function Lobby({ state, me, onLeave, toast }) {
       <header className="lobby-head">
         <button className="btn ghost small" onClick={onLeave}>← 나가기</button>
         <h2>{state.solo ? '혼자 하기' : '대기실'}</h2>
-        <button className="btn ghost small rules-btn" onClick={() => setRules(true)}>규칙</button>
+        <button className="btn ghost small rules-btn" onClick={() => setTut(true)}>규칙</button>
       </header>
 
       {state.solo && (
-        <p className="solo-line">버저 → 2분 안에 수 선언 → 바로 도전 · 정확히 그 수로 완성하면 +1, 못 하면 −1</p>
+        <p className="solo-line">{s.practice
+          ? '문제가 뜨면 바로 풀어요 · 수 제한 없음 · 되돌리기·힌트 있음'
+          : '버저 → 몇 수로 풀지 선언 → 그 수 안에 완성하면 +1, 못 하면 −1'}</p>
       )}
 
       {!state.solo && <section className="card room-card">
@@ -57,11 +61,13 @@ export default function Lobby({ state, me, onLeave, toast }) {
         <Seg label="난이도" value={s.difficulty} disabled={!isHost}
           options={Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label])}
           onChange={(v) => set({ difficulty: v })} />
-        <Seg label="목표 점수" value={s.winScore} disabled={!isHost}
-          options={[[5, '5점'], [7, '7점'], [10, '10점']]} onChange={(v) => set({ winScore: v })} />
-        <Seg label="라운드" value={s.roundCap} disabled={!isHost}
-          options={[[10, '10'], [20, '20'], [30, '30'], [0, '없음']]} onChange={(v) => set({ roundCap: v })} />
-        <Seg label="계산값" value={s.showValue} disabled={!isHost}
+        {state.solo && <Seg label="방식" value={!!s.practice} disabled={!isHost}
+          options={[[true, '빠른 연습'], [false, '실전처럼']]} onChange={(v) => set({ practice: v })} />}
+        {!(state.solo && s.practice) && <Seg label="목표 점수" value={s.winScore} disabled={!isHost}
+          options={[[5, '5점'], [7, '7점'], [10, '10점']]} onChange={(v) => set({ winScore: v })} />}
+        {!(state.solo && s.practice) && <Seg label="라운드" value={s.roundCap} disabled={!isHost}
+          options={[[10, '10'], [20, '20'], [30, '30'], [0, '없음']]} onChange={(v) => set({ roundCap: v })} />}
+        <Seg label="탑의 값" value={s.showValue} disabled={!isHost}
           options={[[false, '숨김'], [true, '보이기']]} onChange={(v) => set({ showValue: v })} />
       </section>
 
@@ -74,6 +80,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
       </div>
 
       {rules && <RulesModal onClose={() => setRules(false)} />}
+      {tut && <Tutorial onClose={() => setTut(false)} onRules={() => setRules(true)} />}
     </main>
   );
 }

@@ -163,7 +163,8 @@ test('혼자 하기: 혼자 시작, 버저 후 바로 도전, 다른 사람은 �
   assert.equal(a.state.solo, true);
   const other = client();
   assert.equal((await call(other, 'join', { code: ra.code, nick: '침입자' })).error, 'solo_room');
-  await call(a, 'settings', { difficulty: 'easy' });
+  assert.equal(a.state.settings.practice, true, '혼자 하기는 빠른 연습이 기본');
+  await call(a, 'settings', { difficulty: 'easy', practice: false });
   assert.ok((await call(a, 'start')).ok, '혼자서도 시작');
   const st = await waitState(a, (s) => s.phase === 'buzz');
   const sol = minMoves(st.stacks, st.problem.floors, st.problem.target);
@@ -178,4 +179,32 @@ test('혼자 하기: 혼자 시작, 버저 후 바로 도전, 다른 사람은 �
   assert.equal(j.result.delta, 1);
   assert.equal(j.players[0].score, 1);
   a.disconnect(); other.disconnect();
+});
+
+test('빠른 연습: 버저 없이 바로 풀기, 힌트·되돌리기, 성공해도 [다음 문제]를 기다림', async () => {
+  const a = client();
+  const ra = await call(a, 'create', { nick: '연습', solo: true });
+  assert.ok(ra.ok);
+  await call(a, 'settings', { difficulty: 'easy' });
+  assert.ok((await call(a, 'start')).ok);
+  const st = await waitState(a, (s) => s.phase === 'challenge');
+  assert.equal(st.challenge.practice, true);
+  assert.equal(st.challenge.limit, null, '수 제한 없음');
+  assert.ok((await call(a, 'hint')).ok);
+  const h = await waitState(a, (s) => !!s.hint);
+  assert.ok(h.hint.move, '첫 수 힌트');
+  assert.ok((await call(a, 'move', h.hint.move)).ok);
+  const sol = minMoves(st.stacks, st.problem.floors, st.problem.target);
+  let cur = await waitState(a, (s) => s.phase !== 'challenge' || s.challenge.used >= 1);
+  if (cur.phase === 'challenge') {
+    assert.ok((await call(a, 'undo')).ok, '연습은 되돌리기 가능');
+    await waitState(a, (s) => s.challenge.used === 0);
+    for (const m of sol.moves) assert.ok((await call(a, 'move', m)).ok);
+  }
+  const j = await waitState(a, (s) => s.phase === 'judge');
+  assert.equal(j.result.ok, true);
+  assert.equal(j.result.awaitConfirm, j.players[0].id);
+  assert.ok((await call(a, 'confirm')).ok);
+  await waitState(a, (s) => s.phase === 'challenge' && s.round === 2);
+  a.disconnect();
 });

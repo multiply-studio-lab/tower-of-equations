@@ -110,8 +110,8 @@ export function applyMove(stacks, move) {
 
 export function describeMove(stacks, move) {
   const seg = stacks[move.from].slice(0, move.count).map(blockLabel).join(' ');
-  if (move.from === move.to) return `자리${move.from + 1} 위 ${move.count}개(${seg}) 제자리 뒤집기`;
-  return `자리${move.from + 1} 위 ${move.count}개(${seg}) → 자리${move.to + 1}${move.flip ? ' (뒤집어서)' : ''}`;
+  if (move.from === move.to) return `${move.from + 1}번 탑 맨 위 ${move.count}개(${seg}) 제자리 뒤집기`;
+  return `${move.from + 1}번 탑 맨 위 ${move.count}개(${seg}) → ${move.to + 1}번 탑${move.flip ? ' (뒤집어서)' : ''}`;
 }
 
 // ---------- 무작위 ----------
@@ -149,7 +149,7 @@ export function randomStart(rng = Math.random) {
 export const DIFFICULTY = {
   easy: { label: '쉬움', floors: [3, 4, 5], moves: [1, 2] },
   normal: { label: '보통', floors: [3, 4, 5, 6], moves: [3, 4] },
-  // 어려움: 4수 이하로는 절대 안 풀리고(정확히 확인), 5~7수짜리 해답이 있는 문제
+  // 어려움: 3수 이하로는 절대 안 풀리고(정확히 확인), 6~7수짜리 해답이 있는 문제
   hard: { label: '어려움', floors: [4, 5, 6, 7, 8], moves: [5, 7] },
 };
 export const TARGET_MIN = 1;

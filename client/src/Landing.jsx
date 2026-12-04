@@ -1,3 +1,4 @@
+import Tutorial, { TUTORIAL_KEY } from './Tutorial.jsx';
 import React, { useState } from 'react';
 import { call, savedNick } from './net.js';
 import { Block } from './Block.jsx';
@@ -8,6 +9,8 @@ export default function Landing({ onEnter, initialNick, onError }) {
   const [code, setCode] = useState((params.get('room') || '').toUpperCase());
   const [busy, setBusy] = useState(false);
   const [rules, setRules] = useState(false);
+  // 처음 온 사람에게는 튜토리얼을 한 번 자동으로 보여 준다
+  const [tut, setTut] = useState(() => { try { return !localStorage.getItem(TUTORIAL_KEY); } catch { return false; } });
 
   const go = async (ev, data) => {
     if (!nick.trim()) { onError('닉네임을 입력해 주세요.'); return; }
@@ -20,7 +23,7 @@ export default function Landing({ onEnter, initialNick, onError }) {
   return (
     <main className="landing">
       <div className="top-actions">
-        <button className="btn ghost small" onClick={() => setRules(true)}>규칙</button>
+        <button className="btn ghost small" onClick={() => setTut(true)}>규칙</button>
       </div>
       <div className="hero">
         <div className="hero-tower" aria-hidden="true">
@@ -48,6 +51,7 @@ export default function Landing({ onEnter, initialNick, onError }) {
       </section>
 
       {rules && <RulesModal onClose={() => setRules(false)} />}
+      {tut && <Tutorial onClose={() => setTut(false)} onRules={() => setRules(true)} />}
     </main>
   );
 }
@@ -55,14 +59,14 @@ export default function Landing({ onEnter, initialNick, onError }) {
 export function Rules() {
   return (
     <div className="rules-body">
-      <p><b>블록 16개</b>: 숫자 2·3·5·7, 그리고 각 숫자에 +, −, ×가 붙은 기호 블록. 4자리에 무작위로 쌓여 시작합니다.</p>
-      <p><b>완성</b>: 한 자리의 높이가 목표 층수와 같고, 맨 위만 숫자, 나머지는 모두 기호. 위에서 아래로 읽고 ×를 먼저 계산한 값이 타깃 넘버면 완성.</p>
-      <p><b>이동 1회</b>: 한 자리의 맨 위부터 원하는 만큼 들어 다른 자리 위에 놓기. 놓을 때 묶음을 뒤집을 수 있고, 2개 이상이면 제자리에서 뒤집기만 해도 1회.</p>
+      <p><b>블록 16개</b>: 숫자 2·3·5·7, 그리고 각 숫자에 +, −, ×가 붙은 기호 블록. 탑 4개에 무작위로 쌓여 시작합니다.</p>
+      <p><b>완성</b>: 한 탑의 높이가 목표 층수와 같고, 맨 위만 숫자, 나머지는 모두 기호. 위에서 아래로 읽고 ×를 먼저 계산한 값이 타깃 넘버면 완성.</p>
+      <p><b>이동 1회</b>: 한 탑의 맨 위부터 원하는 만큼 들어 다른 탑 위에 놓기(끌어서 놓아도 돼요). 놓을 때 묶음을 뒤집을 수 있고, 2개 이상이면 제자리에서 뒤집기만 해도 1회.</p>
       <p><b>진행</b>: 문제가 공개되면 5분 동안 블록을 만지지 않고 머리로 계산합니다. 풀었다 싶으면 버저! 누르는 순간 5분은 끝나고, 누른 사람은 2분 안에 몇 수로 할지 선언합니다(못 정하면 −1).</p>
-      <p><b>반선언</b>: 선언이 나오면 다른 사람들에게 2분이 주어지고, 각자 한 번만 더 적은 수를 부를 수 있습니다. 가장 적게 부른 사람만 도전합니다.</p>
-      <p><b>도전</b>: 2분 안에 선언한 횟수와 <b>정확히 같은 수</b>로 완성해야 성공. 첫 선언자는 성공 +1 / 실패 −1, 반선언으로 뺏은 사람은 성공 +2 / 실패 −2. 실패해도 다른 사람이 이어 풀지 않고 다음 문제로 넘어갑니다. 아무도 버저를 안 누르면 무효.</p>
+      <p><b>뺏기</b>: 선언이 나오면 다른 사람들에게 2분이 주어지고, 각자 한 번만 더 적은 수를 부를 수 있습니다. 가장 적게 부른 사람만 도전합니다.</p>
+      <p><b>도전</b>: 2분 안에 선언한 수 <b>안에</b> 완성하면 그 순간 성공. 첫 선언자는 성공 +1 / 실패 −1, 더 적은 수로 뺏은 사람은 성공 +2 / 실패 −2. 방금 둔 수는 3초 안에 한 번 되돌릴 수 있어요. 실패해도 다른 사람이 이어 풀지 않고 다음 문제로 넘어갑니다. 아무도 버저를 안 누르면 무효.</p>
       <p><b>탑은 이어진다</b>: 성공해도 실패해도 탑 상태는 다음 라운드로 그대로 넘어갑니다.</p>
-      <p><b>혼자 하기</b>: 버저를 누르고 횟수를 선언하면 입찰 없이 바로 도전합니다. 점수는 ±1, 나머지 규칙은 같아요.</p>
+      <p><b>혼자 하기</b>: 기본은 <b>빠른 연습</b>이에요. 문제가 뜨면 버저·선언 없이 바로 풀고, 되돌리기·힌트·해답 보기를 쓸 수 있어요. '실전처럼'을 고르면 버저와 선언을 거쳐요.</p>
       <p><b>승리</b>: 누군가 목표 점수(기본 7점)에 먼저 닿으면 게임 종료, 최하위는 탈락. 최하위가 동률이면 동률이 풀릴 때까지 계속합니다. 1위는 피스 3개를 얻습니다.</p>
     </div>
   );

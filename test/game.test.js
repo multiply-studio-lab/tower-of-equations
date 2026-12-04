@@ -99,14 +99,14 @@ test('무작위 시작: 16개 전부, 각 자리 1~7개', () => {
   }
 });
 
-test('어려움: 4수 이하로는 안 풀리고, 5~7수 해답은 실제로 완성된다', () => {
+test('어려움: 3수 이하로는 안 풀리고, 5~7수 해답은 실제로 완성된다', () => {
   const rng = makeRng(2026);
   for (let t = 0; t < 3; t++) {
     const st = randomStart(rng);
     const p = makeProblem(st, 'hard', rng);
     assert.equal(p.difficulty, 'hard');
     assert.ok(p.solution.length >= 5 && p.solution.length <= 7, `해답 길이 ${p.solution.length}`);
-    assert.equal(minMoves(st, p.floors, p.target), null, '4수 이하로 풀리면 안 됨');
+    assert.equal(analyze(st, 2, true).table.has(`${p.floors}:${p.target}`), false, '3수 이하로 풀리면 안 됨');
     let cur = st;
     for (const m of p.solution) { assert.equal(validateMove(cur, m), null); cur = applyMove(cur, m); }
     assert.notEqual(findComplete(cur, p.floors, p.target), -1);

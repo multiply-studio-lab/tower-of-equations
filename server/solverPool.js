@@ -34,3 +34,11 @@ export function solveInWorker(stacks, difficulty) {
     runNext();
   });
 }
+
+/** 연습 힌트: 지금 모습에서 3수 안의 해답 (없으면 null) */
+export function hintInWorker(stacks, floors, target) {
+  return new Promise((resolve, reject) => {
+    queue.push({ input: { kind: 'hint', stacks, floors, target }, resolve, reject });
+    runNext();
+  });
+}

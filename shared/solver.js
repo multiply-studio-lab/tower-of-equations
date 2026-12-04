@@ -210,78 +210,74 @@ function pickByFloor(cands, rng) {
 
 /**
  * 난이도에 맞는 문제를 고른다. 맞는 게 없으면 한 단계씩 낮춘다.
- * @returns {{target:number, floors:number, minMoves:number, solution:object[], difficulty:string, ms:number}|null}
+ * 빠르게: 2수까지 상태를 저장하고 마지막 1수는 훑어서(약 0.1초) "3수 이하로 만들 수 있는 (층수, 값)"과 그 정확한 최소 수를 구한다.
+ * - 1~3수 문제: 이 표에서 바로 고른다 (최소 수 정확)
+ * - 4수 이상 문제: 무작위로 4~7수를 둬 보며 나온 완성 탑 중 표에 없는 것(= 3수 이하로는 절대 안 됨)을 고른다.
+ *   4수로 찾았으면 최소가 정확히 4수다.
+ * @returns {{target:number, floors:number, minMoves:number, exact:boolean, solution:object[], difficulty:string, ms:number}|null}
  */
 export function makeProblem(start, difficulty = 'normal', rng = Math.random) {
-  if (difficulty === 'hard') {
-    // 후보가 드문 배치가 있어서, 못 찾으면 더 많이 둘러보고 타깃 범위를 넓혀 한 번 더
-    const h = makeHard(start, rng) || makeHard(start, rng, { walks: 30000, targetMax: 199 });
-    if (h) return h;
-    difficulty = 'normal';
-  }
-  // 필요한 최대 수 - 1 깊이까지만 저장하고 마지막 1수는 스캔 (쉬움은 훨씬 빠름)
+  const t0 = Date.now();
   const maxMoves = DIFFICULTY[difficulty].moves[1];
-  const { table, nodes, ms } = analyze(start, Math.max(1, maxMoves - 1), true);
+  const { table, nodes } = analyze(start, Math.min(2, Math.max(1, maxMoves - 1)), true);
+  const exactUpTo = Math.min(3, maxMoves); // 표가 정확한 범위
   const tries = ORDER.slice(ORDER.indexOf(difficulty));
   for (const dk of tries) {
     const cfg = DIFFICULTY[dk];
     const cands = [];
-    for (const [k, e] of table) {
-      const [f, v] = k.split(':').map(Number);
-      if (!cfg.floors.includes(f)) continue;
-      if (v < TARGET_MIN || v > TARGET_MAX) continue;
-      if (e.depth < cfg.moves[0] || e.depth > cfg.moves[1]) continue;
-      cands.push({ f, v, e });
+    if (cfg.moves[0] <= exactUpTo) {
+      for (const [k, e] of table) {
+        const [f, v] = k.split(':').map(Number);
+        if (!cfg.floors.includes(f) || v < TARGET_MIN || v > TARGET_MAX) continue;
+        if (e.depth < cfg.moves[0] || e.depth > cfg.moves[1]) continue;
+        cands.push({ f, v, path: pathTo(nodes, e), exact: true });
+      }
     }
-    if (cands.length) {
-      const c = pickByFloor(cands, rng);
-      return { target: c.v, floors: c.f, minMoves: c.e.depth, exact: true, solution: pathTo(nodes, c.e), difficulty: dk, ms };
+    if (cfg.moves[1] > 3 && exactUpTo >= 3) {
+      const lo = Math.max(4, cfg.moves[0]);
+      const found = walkBeyond(start, table, cfg.floors, lo, cfg.moves[1], rng, dk === 'hard' ? 12000 : 3000);
+      for (const c of found) cands.push({ ...c, exact: c.path.length === 4 });
     }
+    if (!cands.length) continue;
+    // 어려움은 찾은 해가 긴 것(6~7수)을 먼저
+    let list = cands;
+    if (dk === 'hard') { const long = cands.filter((x) => x.path.length >= 6); if (long.length) list = long; }
+    else {
+      // 수 길이별로 고르게 (짧은 해가 훨씬 많아서 그냥 뽑으면 한쪽으로 몰림)
+      const lens = [...new Set(cands.map((x) => x.path.length))];
+      const L = lens[Math.floor(rng() * lens.length)];
+      list = cands.filter((x) => x.path.length === L);
+    }
+    const c = pickByFloor(list, rng);
+    return { target: c.v, floors: c.f, minMoves: c.path.length, exact: c.exact, solution: c.path, difficulty: dk, ms: Date.now() - t0 };
   }
   return null;
 }
 
-/**
- * 어려움 문제. 16블록에서 최소 6~7수를 정확히 증명하려면 라운드마다 1분 넘게 걸려서,
- * (1) 4수 이하로 만들 수 있는 (층수, 값)을 정확히 전부 구하고(깊이 3 저장 + 1수 스캔, 수 초)
- * (2) 현재 탑에서 무작위로 5~7수를 둬 보며 나온 완성 탑 중 (1)에 없는 것을 고른다.
- * → 4수 이하로는 절대 안 풀리고, 5~7수 해답은 반드시 있다. 해답 길이가 5면 그게 정확한 최소다.
- */
-export function makeHard(start, rng = Math.random, { walks = 20000, minLen = 5, maxLen = 7, targetMax = TARGET_MAX } = {}) {
-  const t0 = Date.now();
-  const cfg = DIFFICULTY.hard;
-  const { table } = analyze(start, 3, true);
-  const cands = new Map(); // key → {f, v, path}
+/** 무작위로 lo~hi수를 둬 보며, 3수 이하 표에 없는 완성 탑을 모은다 (같은 문제면 더 짧은 해를 남김) */
+function walkBeyond(start, table, floors, lo, hi, rng, walks) {
+  const cands = new Map();
   for (let w = 0; w < walks; w++) {
     let st = start;
     const path = [];
-    const len = minLen + Math.floor(rng() * (maxLen - minLen + 1));
+    const len = lo + Math.floor(rng() * (hi - lo + 1));
     for (let i = 0; i < len; i++) {
       const mv = randomMove(st, rng);
       st = applyMove(st, mv);
       path.push(mv);
-      if (path.length < minLen) continue;
+      if (path.length < lo) continue;
       for (const s of st) {
-        if (!cfg.floors.includes(s.length)) continue;
+        if (!floors.includes(s.length)) continue;
         const r = evalTower(s);
-        if (!r.valid || r.value < TARGET_MIN || r.value > targetMax) continue;
+        if (!r.valid || r.value < TARGET_MIN || r.value > TARGET_MAX) continue;
         const k = `${s.length}:${r.value}`;
-        if (table.has(k)) continue; // 4수 이하로 풀림 → 어려움 아님
+        if (table.has(k)) continue;
         const prev = cands.get(k);
         if (!prev || path.length < prev.path.length) cands.set(k, { f: s.length, v: r.value, path: path.slice() });
       }
     }
   }
-  if (!cands.size) return null;
-  // 찾은 가장 짧은 해가 6~7수인 것을 먼저 고른다 (실제 최소도 6~7수일 가능성이 큼)
-  const all = [...cands.values()];
-  const long = all.filter((x) => x.path.length >= 6);
-  const list = long.length ? long : all;
-  const c = pickByFloor(list, rng);
-  return {
-    target: c.v, floors: c.f, minMoves: c.path.length, exact: c.path.length === minLen,
-    solution: c.path, difficulty: 'hard', ms: Date.now() - t0,
-  };
+  return [...cands.values()];
 }
 
 /** 가능한 수 하나를 바로 뽑는다 (모든 수를 나열하지 않음) */

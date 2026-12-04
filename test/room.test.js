@@ -84,19 +84,48 @@ test('점수: 첫 선언자 ±1, 반선언으로 뺏은 사람 ±2', () => {
   r.dispose();
 });
 
-test('정확히 선언한 수: 더 일찍 완성돼도 남은 수를 채워야 판정', () => {
+test('선언한 수 안에 완성하면 그 순간 성공', () => {
   const { r, a, b } = challengeRoom();
   r.phase = 'buzz';
   (r.doBuzz(a), r.doDeclare(a, 5)); r.doBid(b, 'pass'); r.startChallenge();
-  for (const m of SOL) r.doMove(a, m);
-  assert.equal(r.phase, 'challenge', '3수째에 완성됐지만 5수 선언이라 계속');
-  // 제자리 뒤집기 두 번으로 완성 상태 유지 (자리2 위 2개)
-  r.doMove(a, { from: 1, count: 2, to: 1, flip: true });
+  r.doMove(a, SOL[0]); r.doMove(a, SOL[1]);
   assert.equal(r.phase, 'challenge');
-  r.doMove(a, { from: 1, count: 2, to: 1, flip: true });
-  assert.equal(r.phase, 'judge');
+  r.doMove(a, SOL[2]);
+  assert.equal(r.phase, 'judge', '3수째 완성 → 바로 판정');
   assert.equal(r.result.ok, true);
-  assert.equal(r.result.used, 5);
+  assert.equal(r.result.used, 3);
+  r.dispose();
+});
+
+test('되돌리기: 대결은 방금 둔 수 한 번만, 연습은 언제든', () => {
+  let { r, a, b } = challengeRoom();
+  r.phase = 'buzz';
+  (r.doBuzz(a), r.doDeclare(a, 3)); r.doBid(b, 'pass'); r.startChallenge();
+  const before = JSON.stringify(r.stacks);
+  r.doMove(a, SOL[0]);
+  assert.equal(r.undo(b), 'bad_phase', '도전자만');
+  assert.equal(r.undo(a), null);
+  assert.equal(JSON.stringify(r.stacks), before);
+  assert.equal(r.challenge.used, 0);
+  assert.equal(r.undo(a), 'nothing_to_undo');
+  r.doMove(a, SOL[0]);
+  r.challenge.lastMoveAt -= 10_000;
+  assert.equal(r.undo(a), 'undo_expired', '시간 지나면 못 되돌림');
+  r.dispose();
+
+  ({ r, a } = challengeRoom());
+  r.solo = true; r.settings.practice = true;
+  r.startPractice();
+  assert.equal(r.phase, 'challenge');
+  assert.equal(r.challenge.limit, null);
+  r.doMove(a, SOL[0]); r.doMove(a, SOL[1]);
+  r.challenge.lastMoveAt -= 10_000;
+  assert.equal(r.undo(a), null); assert.equal(r.undo(a), null);
+  assert.equal(r.challenge.used, 0);
+  for (const m of SOL) r.doMove(a, m);
+  assert.equal(r.result.ok, true);
+  assert.equal(r.result.awaitConfirm, a, '연습은 성공해도 [다음 문제]를 기다림');
+  assert.equal(r.players.get(a).score, 1);
   r.dispose();
 });
 
