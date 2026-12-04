@@ -142,7 +142,7 @@ export default function Game({ state, me, now, fx, preview, toast, onLeave, init
   return (
     <main className="game">
       <TopBar state={state} left={left} onLeave={onLeave} />
-      <PlayerStrip state={state} me={me} />
+      {replayOn ? <div aria-hidden="true" /> : <PlayerStrip state={state} me={me} />}
       <Board stacks={boardStacks} view={view} onBlock={pickBlock} onColumn={pickColumn}
         interactive={myChallenge} showValues={showValues} highlight={resultSlot} floors={state.problem?.floors}
         guide={guide} leaving={!!anim?.leave} landed={anim?.land || null} />
@@ -165,6 +165,21 @@ const DoorIcon = () => (
   </svg>
 );
 
+/** 진행 단계: 버저 › 선언 › (입찰) › 도전 › 판정 — 지금 단계를 강조 */
+function Flow({ state }) {
+  const ph = state.phase;
+  if (!['buzz', 'declare', 'bid', 'challenge', 'judge'].includes(ph)) {
+    return <small>{PHASE_LABEL[ph]}</small>;
+  }
+  const steps = [['buzz', '버저'], ['declare', '선언'], ...(state.solo ? [] : [['bid', '입찰']]), ['challenge', '도전'], ['judge', state.result?.awaitConfirm ? '해설' : '판정']];
+  const cur = steps.findIndex(([k]) => k === ph);
+  return (
+    <ol className="flow" aria-label={`진행 단계: ${steps[cur]?.[1]}`}>
+      {steps.map(([k, t], i) => <li key={k} className={i === cur ? 'on' : i < cur ? 'done' : ''}>{t}</li>)}
+    </ol>
+  );
+}
+
 function TopBar({ state, left, onLeave }) {
   const p = state.problem;
   const timed = left !== null && ['buzz', 'declare', 'bid', 'challenge'].includes(state.phase);
@@ -185,7 +200,7 @@ function TopBar({ state, left, onLeave }) {
         <div className="diff-badge">{p ? DIFFICULTY[p.difficulty]?.label : ''}</div>
       </div>
       <div className={`timer-tab ${urgent ? 'urgent' : ''}`} role="timer" aria-live="off">
-        <small>{state.phase === 'judge' && state.result?.awaitConfirm ? '해설' : PHASE_LABEL[state.phase]}</small>
+        <Flow state={state} />
         {timed && <b>{fmt(left)}</b>}
       </div>
     </header>
@@ -416,10 +431,14 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, flip, setF
         body = (
           <>
             {counter}
-            {earlyDone && !sel && <p className="msg warn">완성 상태지만 아직 {ch.limit - ch.used}수가 남았어요. 정확히 {ch.limit}수째에 완성돼 있어야 성공!</p>}
-            {!earlyDone && !sel && <p className="msg">옮길 블록을 누르세요. 그 블록부터 맨 위까지 함께 들립니다.</p>}
-            {sel && dest === null && <p className="msg">{sel.count}개를 들었어요. 놓을 자리를 누르세요.</p>}
-            {sel && dest !== null && <p className="msg">{dest === sel.from ? '제자리 뒤집기' : `자리${sel.from + 1} → 자리${dest + 1}`} · 확정하면 1수</p>}
+            {earlyDone && !sel && <p className="msg warn">완성됐지만 아직 {ch.limit - ch.used}수 남았어요. 정확히 {ch.limit}수째에 완성돼 있어야 성공!</p>}
+            <ol className="howto" aria-label="이동 방법">
+              <li className={!sel ? 'on' : 'done'}>블록 들기<small>{sel ? ` ${sel.count}개` : ''}</small></li>
+              <li className={sel && dest === null ? 'on' : dest !== null ? 'done' : ''}>놓을 탑 고르기<small>{dest !== null ? ` · ${dest === sel.from ? '제자리 뒤집기' : `${dest + 1}번 탑`}` : ''}</small></li>
+              <li className={sel && dest !== null ? 'on' : ''}>확정</li>
+            </ol>
+            {!sel && <p className="hint-line">블록을 누르면 그 블록부터 맨 위까지 함께 들려요</p>}
+            {sel && dest !== null && dest !== sel.from && <p className="hint-line">[뒤집기]를 켜면 순서를 거꾸로 해서 놓아요</p>}
             <div className="move-row">
               {canInplace && <button className="btn" aria-label="제자리에서 뒤집기" onClick={() => setDest(sel.from)}>뒤집기</button>}
               {sel && dest !== null && dest !== sel.from && (
@@ -467,10 +486,16 @@ function ResultSheet({ state, players, me, toast, replay }) {
   const steps = r.ok && r.slot >= 0 ? evalSteps(state.stacks[r.slot]) : [];
   return (
     <div className={`sheet result ${r.void ? 'void' : r.ok ? 'ok' : 'fail'}`} role="dialog" aria-label="라운드 결과">
-      <h3>{r.void ? '무효 라운드' : r.ok ? '성공!' : '실패'}</h3>
+      <div className="res-head">
+        <h3>{r.void ? '무효 라운드' : r.ok ? '성공!' : '실패'}</h3>
+        {!r.void && <b className={`res-delta ${r.ok ? 'delta-plus' : 'delta-minus'}`}>{r.delta > 0 ? `+${r.delta}` : `−${-r.delta}`}</b>}
+        {!r.void && <span className="res-reason">{REASON[r.reason]}</span>}
+      </div>
       {r.void
         ? <p>아무도 버저를 누르지 않았어요. 탑은 그대로, 다음 문제로 넘어갑니다.</p>
-        : <p>P{p?.num} {p?.nick} · {r.declared == null ? '' : `${r.stolen ? '반선언 ' : ''}${r.declared}수, ${r.used}수 사용 · `}{REASON[r.reason]} <b className={r.ok ? 'delta-plus' : 'delta-minus'}>{r.delta > 0 ? `+${r.delta}` : `−${-r.delta}`}</b></p>}
+        : <>
+          <p className="res-who">P{p?.num} {p?.nick}{r.declared == null ? '' : ` · ${r.stolen ? '반선언 ' : ''}${r.declared}수 선언, ${r.used}수 사용`}</p>
+        </>}
       {r.tieContinue && <p className="tie-note">{state.settings.winScore}점 도달! 하지만 최하위가 동률이라 게임을 계속합니다.</p>}
       {steps.length > 0 && (
         <div className="calc">
@@ -590,22 +615,23 @@ function summaryLines(start, moves) {
 function ReplayCard({ r, replay }) {
   const { k, n, stepTo, states, busy } = replay;
   const [showAll, setShowAll] = useState(false);
-  const header = `정답 예시 ${n}수${r.exact ? ' (최소)' : ''} · 이번 판 시작 모습부터`;
+  const header = `정답 예시 ${n}수${r.exact ? '(최소)' : ''} · 시작 모습부터`;
   let body;
   if (k < n) {
     const m = r.moves[k];
     const seg = states[k][m.from].slice(0, m.count);
-    const placed = m.flip ? seg.slice().reverse() : seg;
-    const inplace = m.from === m.to;
+        const inplace = m.from === m.to;
     body = (
       <>
-        <p className="step-count">{k + 1} / {n}단계 · 블록 {m.count}개</p>
-        <p className="step-title">{inplace ? `${TOWER[m.from]} 맨 위 ${m.count}개를 제자리에서 뒤집어요.` : `${TOWER[m.from]} 맨 위 ${m.count}개 → ${TOWER[m.to]}`}</p>
-        <div className="step-blocks" aria-label={`옮기는 블록: ${placed.map(blockLabel).join(', ')}`}>
-          {placed.map((id, i) => <Block key={i} id={id} className="mini" />)}
-          
+        <p className="step-count">{k + 1}번째 수 <small>/ 전체 {n}수</small></p>
+        <p className="sr-only">{inplace ? `${TOWER[m.from]} 맨 위 ${m.count}개를 제자리에서 뒤집어요.` : `${TOWER[m.from]} 맨 위 ${m.count}개를 ${TOWER[m.to]}로 옮겨요.`}</p>
+        <div className="route" aria-hidden="true">
+          <span className="tchip from">{m.from + 1}번 탑</span>
+          <span className="route-blocks">{seg.map((id, i) => <Block key={i} id={id} className="mini" />)}</span>
+          <span className="arrow">{inplace ? '⟲' : '→'}</span>
+          <span className="tchip to">{inplace ? '제자리' : `${m.to + 1}번 탑`}</span>
         </div>
-        <p className="step-sub">{inplace ? '블록 순서가 반대로 바뀌어요.' : m.flip ? `${TOWER[m.to]} 위에 순서를 뒤집어 올려놓아요.` : `${TOWER[m.to]} 위에 순서 그대로 올려놓아요.`}</p>
+        <p className="step-sub">{inplace ? `맨 위 ${m.count}개 순서를 거꾸로 뒤집어요.` : m.flip ? `${m.count}개를 거꾸로 뒤집어서 올려요.` : `${m.count}개를 순서 그대로 올려요.`}</p>
       </>
     );
   } else {
