@@ -974,3 +974,13 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .hchip.ok { background: #2fbf78; color: #fff; box-shadow: 0 2px 0 #1d8a55; }
 .hchip.ok small { opacity: .9; }
 @media (max-width: 370px) { .base .tname small { display: none; } .hchip { font-size: .78rem; padding: 0 .35rem; } .hchip small { font-size: .6rem; } }
+
+/* 첫 화면: 튜토리얼 보기 */
+.tut-open { margin: .7rem auto 0; display: flex; align-items: center; gap: .6rem; background: #fff; color: var(--ink); border: 0; border-radius: 99px;
+  padding: .45rem 1.1rem .45rem .5rem; box-shadow: 0 4px 0 rgba(20,24,90,.25); cursor: pointer; text-align: left; font: inherit; }
+.tut-open:active { transform: translateY(2px); }
+.tut-play { width: 2.2rem; height: 2.2rem; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: #fff; font-size: .85rem; padding-left: 2px; box-shadow: 0 3px 0 var(--blue-edge); }
+.tut-open b { display: block; font-family: var(--kor); font-weight: 400; font-size: 1.02rem; }
+.tut-open small { display: block; font-family: var(--text); font-size: .75rem; color: var(--ink-soft); }
+/* 코치마크: 한 번에 건너뛰기 */
+.cm-skip { position: fixed; top: calc(.7rem + env(safe-area-inset-top)); right: .7rem; z-index: 2; background: #fff; color: var(--ink); }

@@ -23,7 +23,7 @@ export default function Landing({ onEnter, initialNick, onError }) {
   return (
     <main className="landing">
       <div className="top-actions">
-        <button className="btn ghost small" onClick={() => setTut(true)}>규칙</button>
+        <button className="btn ghost small" onClick={() => setRules(true)}>자세한 규칙</button>
       </div>
       <div className="hero">
         <div className="hero-tower" aria-hidden="true">
@@ -31,6 +31,10 @@ export default function Landing({ onEnter, initialNick, onError }) {
         </div>
         <h1>수식의 탑</h1>
         <p className="tagline">블록을 옮기고 뒤집어, 타깃 넘버를 만드는 탑을 쌓아라</p>
+        <button className="tut-open" onClick={() => setTut(true)}>
+          <span className="tut-play" aria-hidden="true">▶</span>
+          <span><b>규칙 튜토리얼 보기</b><small>움직이는 화면으로 30초</small></span>
+        </button>
       </div>
 
       <section className="card">
