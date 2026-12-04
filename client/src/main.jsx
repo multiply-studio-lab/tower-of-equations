@@ -1,3 +1,13 @@
+// 실제로 보이는 화면 높이 (주소창·툴바 제외). 100dvh를 모르는 옛 브라우저나 툴바가 오락가락하는 폰에서도 맞게
+function setAppH() {
+  const h = window.visualViewport?.height || window.innerHeight;
+  document.documentElement.style.setProperty('--app-h', `${Math.round(h)}px`);
+}
+setAppH();
+window.addEventListener('resize', setAppH);
+window.addEventListener('orientationchange', () => setTimeout(setAppH, 200));
+window.visualViewport?.addEventListener('resize', setAppH);
+
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';

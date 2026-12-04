@@ -231,7 +231,9 @@ function useFitBlockHeight(trayRef, tallest) {
     const fit = () => {
       const avail = el.clientHeight - 22 /* 트레이 안쪽 여백 */ - 38 /* 아래 = 판 */ - 6 - 12 /* 들어 올림 */;
       const n = Math.max(5, tallest);
-      setBh(Math.max(13, Math.min(40, Math.floor((avail - (n - 1) * 3) / n))));
+      // 블록이 많거나 화면이 작으면 블록 사이 간격부터 줄이고, 그래도 안 되면 블록을 얇게 (잘리지 않게)
+      const gap = (avail - n * 16) / (n - 1) >= 3 ? 3 : 1;
+      setBh(Math.max(8, Math.min(40, Math.floor((avail - (n - 1) * gap) / n))));
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -265,7 +267,7 @@ function Board({ stacks, view, onBlock, onColumn, interactive, showValues, highl
   if (guide) for (let k = 0; k < guide.count; k++) if (cols[guide.from][k]) { cols[guide.from][k].guide = true; cols[guide.from][k].leaving = leaving; }
   if (landed) for (let k = 0; k < landed.count; k++) if (cols[landed.col][k]) cols[landed.col][k].landed = true;
   return (
-    <div className="tray" ref={trayRef} style={{ '--block-h': `${bh}px` }}>
+    <div className="tray" ref={trayRef} style={{ '--block-h': `${bh}px`, '--gap': bh < 16 ? '1px' : '3px' }}>
       {guide && <GuideArrow from={guide.from} to={guide.to} />}
       <div className={`board ${interactive ? 'interactive' : ''}`}>
       {cols.map((col, i) => {

@@ -233,7 +233,7 @@ details.rules summary { cursor: pointer; font-family: var(--kor); font-size: 1.0
 .column.dest { background: rgba(255,255,255,.2); box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
 .column.win .stack .block { animation: win .6s ease-in-out 3; box-shadow: inset 0 2px 0 rgba(255,255,255,.45), inset 0 -4px 0 var(--edge), 0 0 0 3px #fff, 0 0 20px rgba(255,255,255,.8); }
 @keyframes win { 50% { transform: translateY(-4px); } }
-.stack { display: flex; flex-direction: column; gap: 3px; }
+.stack { display: flex; flex-direction: column; gap: var(--gap, 3px); }
 .board.interactive .block { cursor: pointer; }
 .base {
   margin: 6px -4px 0; background: rgba(0,0,0,.22); color: #fff; border-radius: 0 0 12px 12px;
@@ -419,7 +419,7 @@ html.badge-safe { --badge-safe: 64px; }
 .lobby { gap: .8rem; }
 
 /* 게임 화면: 화면 높이에 고정, 넘치면 게임판(블록 크기)이 줄어든다 */
-.game { flex: none; height: 100dvh; min-height: 0; overflow: hidden; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.game { flex: none; height: var(--app-h, 100dvh); min-height: 0; overflow: hidden; grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .game .tray { overflow: hidden; }
 .game .tray { min-height: 0; }
 .game .board { height: 100%; }
@@ -543,3 +543,60 @@ body[data-mood="fail"] .timer-tab { background: #b8344a; box-shadow: 0 4px 0 #8e
 .sheet.result.fail .replay-nav { position: sticky; bottom: 0; background: var(--card); padding: .35rem 0 .1rem; z-index: 2; }
 .sheet.result.fail .mytowers { padding: .3rem .6rem; }
 .sheet.result.fail h2 { margin-bottom: 0; }
+
+/* ---------- 작은 폰 (보이는 높이가 낮을 때): 게임판 자리를 먼저 지키고 나머지를 줄인다 ---------- */
+.game .tray { min-height: calc(var(--app-h, 100dvh) * .34); }
+.sheet { max-height: calc(var(--app-h, 100dvh) * .4); }
+.sheet.result.fail { max-height: calc(var(--app-h, 100dvh) * .44); }
+.block { min-height: 0; }
+@media (max-height: 640px) {
+  .game { gap: .3rem; padding-top: .35rem; padding-left: .45rem; padding-right: .45rem; }
+  .hud-pill { padding: .05rem .8rem; }
+  .hud-pill > i { margin: .25rem .6rem; }
+  .hud-seg small { font-size: .58rem; }
+  .hud-seg b { font-size: 1.05rem; }
+  .hud-seg.target b { font-size: 1.35rem; }
+  .icon-btn { width: 36px; height: 36px; }
+  .topbar-row { grid-template-columns: 44px 1fr 44px; }
+  .timer-tab { padding: .85rem .9rem .15rem; }
+  .timer-tab b { font-size: 1rem; }
+  .timer-tab small { font-size: .7rem; }
+  .pchip { padding-top: .05rem; padding-bottom: .05rem; }
+  .pchip .pstatus { display: none; }
+  .tray { padding: .35rem .35rem .35rem; }
+  .base { min-height: 0; padding-top: .1rem; padding-bottom: .1rem; }
+  .actionbar { padding: .45rem .6rem; gap: .3rem; }
+  .actionbar .msg { font-size: .85rem; }
+  .btn { min-height: 38px; padding: .4rem .75rem; font-size: .92rem; }
+  .btn.round { width: 38px; }
+  .buzzer { min-height: 48px; }
+  .sheet { padding: .5rem .75rem .6rem; border-radius: 18px; }
+  .sheet h3 { font-size: 1.2rem; }
+  .sheet p { margin: .15rem 0; font-size: .88rem; }
+  .block.mini { --block-h: 22px; width: 38px; }
+  .step { min-height: 0; padding: .4rem .6rem; gap: .2rem; }
+  .sheet.result.fail .step { min-height: 0; }
+  .step-title { font-size: .98rem; }
+  .step-sub, .replay-dots { display: none; }
+  .step-blocks .block.mini { --block-h: 22px; width: 38px; }
+  .mytowers { font-size: .78rem; padding: .25rem .5rem; }
+  .replay { gap: .3rem; }
+  .replay-nav .btn { min-width: 0; flex: 1; }
+  .prep-card { padding: 1rem 1.3rem .9rem; }
+}
+/* 게임판은 최소 34% 높이를 지키고, 아래 시트는 남는 만큼만 차지한다(넘치면 시트 안에서 스크롤) */
+.game { grid-template-rows: auto auto minmax(calc(var(--app-h, 100dvh) * .34), 1fr) minmax(0, auto); }
+.game .tray { min-height: 0; }
+.game > .sheet, .game > .actionbar { min-height: 0; overflow: auto; }
+/* 실패 해설 시트: 내용 전체가 시트 안에서 스크롤되고, 이전/다음 버튼만 시트 아래에 붙어 늘 보인다 */
+.sheet.result.fail { display: flex; flex-direction: column; overflow: auto; }
+.sheet.result.fail > * { flex: none; }
+.sheet.result.fail > .replay { display: contents; }
+.sheet.result.fail .replay > * { margin-top: .35rem; }
+.sheet.result.fail .confirm-wait, .sheet.result.fail .confirm-bar { order: 9; }
+.sheet.result.fail .replay-nav { order: 10; position: sticky; bottom: -.8rem; background: var(--card); padding: .4rem 0 .5rem; margin-bottom: -.5rem; z-index: 2; }
+@media (max-width: 340px) { .pstrip { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); } .pchip .pnick { font-size: .72rem; } }
+@media (max-height: 560px) {
+  .sheet.result.fail h3 { display: none; }
+  .sheet.result.fail .replay-head { font-size: .72rem; }
+}
