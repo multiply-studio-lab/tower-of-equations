@@ -1,197 +1,292 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Block } from './Block.jsx';
 
-// 시각적 튜토리얼: 자막 1~2줄 + 진짜 블록이 움직이는 5단계 시연 (음성 없음).
-// 각 단계는 짧은 박자(beat) 목록을 반복 재생하고, 블록 위치·상태는 박자에 따라 바뀐다.
-// 움직임은 CSS 전환(하나의 튕김 곡선 --pop)으로 처리해서, 위치만 바꾸면 블록이 부드럽게 옮겨 간다.
+// 시각적 튜토리얼 (음성 없음): 자막 카드 1~2줄 + 진짜 블록이 움직이는 무대.
+// 게임 전문가 회의(FTUE·UX 라이팅·모션·첫 플레이어 검수)에서 정한 원칙:
+// - 목표를 먼저, 한 단계에 한 개념, 같은 예시(타깃 넘버 13, 목표 층수 3층)를 끝까지
+// - 손가락으로 볼 곳을 짚고, 마지막 정답 상태에서 머문 뒤 조용히 다시 시작, 두 바퀴 뒤 멈추고 [다시 보기]
+// - 직접 한 번 해 보는 단계(블록 하나 옮겨 완성)
+// 용어: 숫자 블록 / 기호 블록 / 탑 / 층 / 수 / 타깃 넘버 / 목표 층수 / 도전 / 완성
 
-// 블록 id (shared/game.js 규칙: 종류*4 + [2,3,5,7]의 순번)
-const B = { n2: 0, n5: 2, n7: 3, p2: 4, p3: 5, p7: 7, m3: 9, m7: 11, x2: 12, x3: 13, x5: 14 };
-
-const W = 76, H = 30, GAP = 4, BASE = 236; // 무대 좌표 (무대 크기 300 × 260)
+const B = { n2: 0, n3: 1, n5: 2, n7: 3, p2: 4, p3: 5, m3: 9, m7: 11, x2: 12, x3: 13, x5: 14 };
+const SW = 300, SH = 280;            // 무대 좌표 (화면 크기에 맞춰 통째로 확대)
+const W = 80, H = 34, GAP = 5, BASE = 250;
 const pos = (cx, i) => ({ left: cx - W / 2, top: BASE - (i + 1) * (H + GAP) });
+const reduce = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const TUTORIAL_KEY = 'tower.tutorialDone';
 
-function useBeats(durations, key) {
+/** 박자 재생: 마지막 박자에서 머문 뒤 살짝 사라졌다가 처음부터. 두 바퀴 뒤엔 마지막에서 멈춤 */
+function useBeats(durations, loops) {
   const [beat, setBeat] = useState(0);
-  useEffect(() => { setBeat(0); }, [key]);
+  const [round, setRound] = useState(0);
+  const [fade, setFade] = useState(false); // 다시 시작할 때 무대를 잠깐 감춤(블록이 거꾸로 날아가지 않게)
+  const [snap, setSnap] = useState(false); // 전환 없이 제자리로
+  const stopped = round >= loops;
   useEffect(() => {
-    const t = setTimeout(() => setBeat((b) => (b + 1) % durations.length), durations[beat]);
-    return () => clearTimeout(t);
-  }, [beat, key, durations]);
-  return beat;
+    if (stopped) return undefined;
+    const last = beat === durations.length - 1;
+    const timers = [];
+    timers.push(setTimeout(() => {
+      if (!last) { setBeat(beat + 1); return; }
+      if (round + 1 >= loops) { setRound(round + 1); return; }
+      setFade(true);
+      timers.push(setTimeout(() => {
+        setSnap(true); setBeat(0); setRound(round + 1);
+        timers.push(setTimeout(() => { setSnap(false); setFade(false); }, 80));
+      }, 280));
+    }, durations[beat] * (round === 0 ? 1.1 : 1)));
+    return () => timers.forEach(clearTimeout);
+  }, [beat, round, stopped, durations, loops]);
+  const replay = () => { setSnap(true); setBeat(0); setRound(0); setTimeout(() => setSnap(false), 80); };
+  return { beat, fade, snap, stopped, replay };
 }
 
-/** 위치가 정해진 블록들 (같은 key면 자리를 옮길 때 미끄러지듯 이동) */
-function Piece({ id, at, cls = '', style }) {
-  return <Block id={id} className={`tut-piece ${cls}`} style={{ ...at, width: W, '--block-h': `${H}px`, ...style }} />;
+/** 위치가 정해진 블록 (자리만 바꾸면 미끄러지듯 이동) */
+function Piece({ id, at, cls = '' }) {
+  return <Block id={id} className={`tut-piece ${cls}`} style={{ ...at, width: W, '--block-h': `${H}px` }} />;
 }
-
-// ---------- 1. 탑의 조건 ----------
-const D1 = [900, 1500, 1700, 1300];
-function Scene1() {
-  const b = useBeats(D1, 1);
-  const good = [B.n5, B.x2, B.p3];
-  const bad = [B.p3, B.n5, B.x2];
+/** 볼 곳을 짚는 손가락 */
+function Hand({ at, press }) {
+  if (!at) return null;
+  return <span className={`tut-hand ${press ? 'press' : ''}`} style={at} aria-hidden="true">👆</span>;
+}
+/** 무대 위쪽의 짧은 상태 글 */
+function Tag({ children, tone = '' }) {
+  return children ? <p className={`tut-tag ${tone}`} key={String(children)}>{children}</p> : null;
+}
+function Col({ x, h = 200 }) { return <div className="tut-col" style={{ left: x - 50, height: h }} />; }
+function Badges({ hit }) {
   return (
-    <div className="tut-stage s1">
-      <div className={`tut-tower ${b >= 1 ? 'ok' : ''}`} style={{ left: 30 }}>
-        {good.map((id, i) => <Block key={i} id={id} className="tut-b" style={{ animationDelay: `${i * 0.18}s` }} />)}
-        <span className="tut-mark ok">{b >= 1 ? '✓' : ''}</span>
-        <small className="tut-why">{b >= 1 ? '맨 위 숫자 · 아래는 기호' : ''}</small>
-      </div>
-      <div className={`tut-tower ${b >= 2 ? 'bad' : ''}`} style={{ left: 174 }}>
-        {bad.map((id, i) => <Block key={i} id={id} className={`tut-b ${b >= 2 && (i === 0 || i === 1) ? 'wrong' : ''}`} />)}
-        <span className="tut-mark bad">{b >= 2 ? '✕' : ''}</span>
-        <small className="tut-why">{b >= 2 ? '맨 위가 기호 · 가운데에 숫자' : ''}</small>
-      </div>
-      <div className="tut-legend" aria-label="블록 색: 보라는 숫자, 빨강은 더하기, 초록은 빼기, 노랑은 곱하기">
-        <span><Block id={B.n5} className="mini" /><b>숫자</b></span>
-        <span><Block id={B.p3} className="mini" /><b>더하기</b></span>
-        <span><Block id={B.m3} className="mini" /><b>빼기</b></span>
-        <span><Block id={B.x2} className="mini" /><b>곱하기</b></span>
-      </div>
+    <div className="tut-badges">
+      <span className={`tb ${hit === 't' ? 'hit' : ''}`}>타깃 넘버 <b>13</b></span>
+      <span className={`tb ${hit === 'f' ? 'hit' : ''}`}>목표 층수 <b>3층</b></span>
     </div>
   );
 }
 
-// ---------- 2. 한 번의 이동 & 뒤집기 ----------
-const D2 = [900, 700, 1100, 650, 1400, 900];
-function Scene2() {
-  const b = useBeats(D2, 2);
-  const A = 72, Bx = 228;
-  // 출발 탑(아래→위): −3, 7, ×5, +2 / 도착 탑: ×3
-  const groupUp = [B.n7, B.x5, B.p2];          // 들기 전(아래→위)
-  const flippedUp = [B.p2, B.x5, B.n7];        // 뒤집은 뒤(아래→위): 위에서 보면 7, ×5, +2
-  const order = b >= 2 ? flippedUp : groupUp;
-  const at = {};
-  at[B.m3] = pos(A, 0);
-  at[B.x3] = pos(Bx, 0);
-  order.forEach((id, k) => {
-    if (b === 0) at[id] = pos(A, 1 + groupUp.indexOf(id));
-    else if (b <= 2) { const p = pos(A, 1 + k); at[id] = { ...p, top: p.top - 44 }; }
-    else if (b === 3) { const p = pos(Bx, 1 + k); at[id] = { ...p, top: p.top - 44 }; }
-    else at[id] = pos(Bx, 1 + k);
-  });
-  const lifted = b >= 1 && b <= 3;
+// ---------- 1. 목표: 탑 하나를 목표 층수로, 타깃 넘버가 되게 ----------
+const D1 = [1200, 1500, 1400, 2400];
+function Scene1({ play }) {
+  const b = play.beat;
+  const X = 150;
+  const tower = [B.n5, B.x2, B.p3]; // 위에서부터
   return (
-    <div className="tut-stage s2">
-      <div className="tut-count">수 <b key={b >= 4 ? 1 : 0} className={b >= 4 ? 'bump' : ''}>{b >= 4 ? 1 : 0}</b></div>
-      <div className="tut-col" style={{ left: A - 46 }} /><div className="tut-col" style={{ left: Bx - 46 }} />
-      {[B.m3, B.x3, ...groupUp].map((id) => (
-        <Piece key={id} id={id} at={at[id]} cls={`${groupUp.includes(id) && lifted ? 'lifted' : ''} ${groupUp.includes(id) && b === 4 ? 'land' : ''}`} />
-      ))}
-      {b === 2 && <div className="tut-flip" style={{ left: A + 44, top: BASE - 4 * (H + GAP) - 40 }}>⇅<small>뒤집기</small></div>}
-      {b === 3 && <div className="tut-arrow" style={{ left: A + 40, top: 30 }}>→</div>}
-      <p className="tut-sub">{b <= 1 ? '위에서 3개를 들어요' : b === 2 ? '놓기 전에 뒤집기 (아직 0수)' : b === 3 ? '다른 탑으로' : '옮기기 + 뒤집기 = 1수'}</p>
-    </div>
+    <>
+      <Badges hit={b === 1 ? 'f' : b === 2 ? 't' : null} />
+      <Col x={X} />
+      {tower.map((id, k) => <Piece key={id} id={id} at={pos(X, 2 - k)} cls={b >= 3 ? 'win' : ''} />)}
+      {b === 1 && [0, 1, 2].map((i) => <span key={i} className="tut-floor" style={{ left: X + 46, top: pos(X, i).top + 8, animationDelay: `${i * 0.3}s` }}>{i + 1}층</span>)}
+      {b >= 2 && <span className="tut-eq" style={{ left: X + 48, top: pos(X, 1).top + 2 }}>= 13</span>}
+      <Tag tone={b >= 3 ? 'ok' : ''}>{['이 탑을 봐요', '3층 = 목표 층수 ✓', '계산하면 13 = 타깃 넘버 ✓', '완성!'][b]}</Tag>
+    </>
   );
 }
 
-// ---------- 3. 수식 읽기와 계산 순서 ----------
-const D3 = [700, 550, 550, 800, 1200, 1000, 1700];
-function Scene3() {
-  const b = useBeats(D3, 3);
+// ---------- 2. 탑 모양과 읽는 법 ----------
+const D2 = [1000, 800, 800, 900, 1400, 1300, 2600];
+function Scene2({ play }) {
+  const b = play.beat;
+  const X = 100;
+  const ok = [B.n5, B.x2, B.p3];          // 위에서부터
+  const bad = [B.x2, B.p3, B.n5];         // 숫자 블록이 맨 아래로
+  const wrong = b >= 5;
+  const tower = wrong ? bad : ok;
+  const tokens = ['5', '× 2', '+ 3'];
+  return (
+    <>
+      <Col x={X} />
+      {[B.n5, B.x2, B.p3].map((id) => {
+        const k = tower.indexOf(id);
+        return <Piece key={id} id={id} at={pos(X, 2 - k)}
+          cls={`${!wrong && b >= 1 && b <= 3 && k === b - 1 ? 'scan' : ''} ${wrong && id === B.n5 && b >= 6 ? 'bad' : ''} ${b === 4 ? 'win' : ''}`} />;
+      })}
+      {!wrong && b >= 1 && b <= 3 && <span className="tut-order" style={{ left: X - 74, top: pos(X, 2 - (b - 1)).top + 4 }}>{['①', '②', '③'][b - 1]}</span>}
+      <div className="tut-expr" style={{ left: X + 56, top: 120 }}>
+        {!wrong && b >= 1 && tokens.slice(0, Math.min(b, 3)).map((t, i) => <span key={i} className="tok in">{t}</span>)}
+        {!wrong && b >= 4 && <span className="tok result">= 13</span>}
+        {wrong && b >= 6 && <span className="tok no">✕</span>}
+      </div>
+      <Tag tone={b === 4 ? 'ok' : b >= 6 ? 'no' : ''}>{
+        ['맨 위는 숫자 블록', '① 숫자부터', '② 그다음 기호', '③ 차례로 이어 붙여요', '5 × 2 + 3 = 13', '숫자 블록이 아래로 가면?', '숫자 블록은 기호가 없어서 아래에 못 와요'][b]
+      }</Tag>
+    </>
+  );
+}
+
+// ---------- 3. × 먼저 ----------
+const D3 = [1000, 1300, 1300, 1200, 2600];
+function Scene3({ play }) {
+  const b = play.beat;
+  const X = 70;
   const tower = [B.n5, B.p3, B.x2];
-  const scan = b >= 1 && b <= 3 ? b - 1 : -1;
   let expr;
-  if (b === 0) expr = null;
-  else if (b <= 3) expr = ['5', '+ 3', '× 2'].slice(0, b).map((t, i) => <span key={i} className="tok in">{t}</span>);
-  else if (b === 4) expr = <><span className="tok">5 +</span><span className="tok grp">(3 × 2)</span></>;
-  else if (b === 5) expr = <><span className="tok">5 +</span><span className="tok merged">6</span></>;
+  if (b === 0) expr = <span className="tok">5 + 3 × 2</span>;
+  else if (b === 1) expr = <><span className="tok">5 +</span><span className="tok grp">3 × 2</span></>;
+  else if (b === 2) expr = <><span className="tok">5 +</span><span className="tok merged">6</span></>;
   else expr = <><span className="tok">5 + 6 =</span><span className="tok result">11</span></>;
   return (
-    <div className="tut-stage s3">
-      <div className="tut-tower read" style={{ left: 26 }}>
-        {tower.map((id, i) => <Block key={i} id={id} className={`tut-b ${scan === i ? 'scan' : ''} ${b === 4 && i >= 1 ? 'pair' : ''}`} />)}
-      </div>
-      <div className="tut-expr">{expr}</div>
-      {b >= 4 && <p className="tut-sub">{b === 4 ? '× 먼저!' : b === 5 ? '3 × 2 = 6' : '그다음 + 계산'}</p>}
-    </div>
+    <>
+      <Col x={X} />
+      {tower.map((id, k) => <Piece key={id} id={id} at={pos(X, 2 - k)} cls={b === 1 && k >= 1 ? 'pair' : ''} />)}
+      <div className="tut-expr big" style={{ left: X + 56, top: 128 }}>{expr}</div>
+      <Tag tone={b >= 3 ? 'ok' : ''}>{['이 탑은?', '× 부분 먼저!', '3 × 2 = 6', '그다음 + 계산', '답은 11'][b]}</Tag>
+    </>
   );
 }
 
-// ---------- 4. 타깃·층수 맞추기 & 탑은 이어진다 ----------
-// 박자: 0 목표 보기 → 1 들기 → 2 놓기 → 3 층수 세기 → 4 값 계산 → 5 성공 → 6 다음 라운드(탑 그대로)
-const D4 = [1500, 600, 700, 1700, 1800, 1300, 2200];
-function Scene4() {
-  const b = useBeats(D4, 4);
-  const X = [58, 150, 242];
-  const at = {
-    [B.x2]: pos(X[0], 0), [B.p3]: pos(X[0], 1),
-    [B.m7]: pos(X[1], 0),
-    [B.n2]: pos(X[2], 0), [B.x5]: pos(X[2], 1),
+// ---------- 4. 1수: 맨 위부터 들어 옮기기, 뒤집어도 1수 ----------
+const D4 = [1100, 800, 1200, 1000, 700, 2600];
+function Scene4({ play }) {
+  const { beat: b, snap } = play;
+  const A = 78, Bx = 222;
+  const grpH = 3 * H + 2 * GAP;
+  const top = (cx, lift) => pos(cx, 3).top - lift;
+  // 출발 탑(위에서부터): +2, ×5, 7, −3 / 도착 탑: ×3. 위 3개를 들어 뒤집어서 옮긴다
+  const at = b === 0 ? { left: A - W / 2, top: top(A, 0) }
+    : b <= 2 ? { left: A - W / 2, top: top(A, 60) }
+      : b === 3 ? { left: Bx - W / 2, top: top(Bx, 60) }
+        : { left: Bx - W / 2, top: top(Bx, 0) };
+  const hand = b <= 3 ? { left: at.left + W / 2 + 8, top: at.top + grpH - 10 } : null;
+  return (
+    <>
+      <Col x={A} /><Col x={Bx} />
+      <Piece id={B.m3} at={pos(A, 0)} />
+      <Piece id={B.x3} at={pos(Bx, 0)} />
+      <div className={`tut-group ${b >= 1 && b <= 3 ? 'lifted' : ''} ${b >= 2 ? 'flipped' : ''} ${b === 4 ? 'land' : ''} ${snap ? 'no-anim' : ''}`}
+        style={{ ...at, width: W, height: grpH }}>
+        {[B.p2, B.x5, B.n7].map((id) => <Block key={id} id={id} className="tut-gb" style={{ width: W, '--block-h': `${H}px` }} />)}
+      </div>
+      <Hand at={hand} press={b === 0} />
+      {b === 2 && <span className="tut-flipmark" style={{ left: A + 46, top: top(A, 60) + 24 }}>⇅</span>}
+      <div className="tut-count">수 <b key={b >= 4 ? 1 : 0} className={b >= 4 ? 'bump' : ''}>{b >= 4 ? 1 : 0}</b></div>
+      <Tag tone={b >= 4 ? 'ok' : ''}>{['맨 위 3개를 들어요', '들었어요', '놓기 전에 뒤집기', '다른 탑 위로', '놓으면', '뒤집어서 놓아도 1수'][b]}</Tag>
+    </>
+  );
+}
+
+// ---------- 5. 직접 해 보기 ----------
+function Scene5({ onSolved, scale }) {
+  const L = 92, R = 212;
+  const [done, setDone] = useState(false);
+  const [drag, setDrag] = useState(null); // {dx, dy}
+  const [picked, setPicked] = useState(false);
+  const [miss, setMiss] = useState(0);
+  const start5 = pos(R, 1);
+  const place = (ok) => {
+    setDrag(null); setPicked(false);
+    if (ok) { setDone(true); onSolved(); } else setMiss((m) => m + 1);
   };
-  if (b === 0) at[B.n5] = pos(X[1], 1);
-  else if (b === 1) { const p = pos(X[1], 1); at[B.n5] = { ...p, top: p.top - 40 }; }
-  else at[B.n5] = pos(X[0], 2);
-  const next = b >= 6;
-  const tower = [B.x2, B.p3, B.n5];
+  const onDown = (e) => {
+    if (done) return;
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY;
+    let moved = false;
+    const mv = (ev) => {
+      const dx = (ev.clientX - x0) / scale, dy = (ev.clientY - y0) / scale;
+      if (Math.hypot(dx, dy) > 6) moved = true;
+      if (moved) setDrag({ dx, dy });
+    };
+    const up = (ev) => {
+      window.removeEventListener('pointermove', mv);
+      window.removeEventListener('pointerup', up);
+      if (!moved) { setDrag(null); setPicked((p) => !p); return; }
+      const dx = (ev.clientX - x0) / scale;
+      place(start5.left + W / 2 + dx < (L + R) / 2); // 왼쪽 탑 쪽에 놓으면 성공
+    };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up);
+  };
+  const at5 = done ? pos(L, 2) : drag ? { left: start5.left + drag.dx, top: start5.top + drag.dy } : picked ? { ...start5, top: start5.top - 20 } : start5;
   return (
-    <div className="tut-stage s4">
-      <div className="tut-badges">
-        <span className={`tb ${b === 0 || next ? 'flash' : ''} ${b === 4 ? 'hit' : ''}`} key={`t${next}`}>타깃 <b>{next ? 17 : 11}</b></span>
-        <span className={`tb ${b === 0 || next ? 'flash' : ''} ${b === 3 ? 'hit' : ''}`} key={`f${next}`}>목표 <b>{next ? 4 : 3}층</b></span>
-        <span className={`tb round ${next ? 'flash' : ''}`} key={`r${next}`}>ROUND <b>{next ? 2 : 1}</b></span>
-      </div>
-      <div className="tut-checks">
-        {b === 0 && <p>아무 탑이나 하나를 3층 · 11로 만들면 돼요</p>}
-        {b >= 3 && b <= 4 && <p className={b === 3 ? 'now' : ''}>블록 3개 = <b>3층</b> {b >= 3 && '✓'}</p>}
-        {b === 4 && <p className={b === 4 ? 'now' : ''}>5 + 3 × 2 = <b>11</b> ✓</p>}
-        {next && <p className="keep">문제만 바뀌고, <b>탑은 그대로</b> 이어져요</p>}
-      </div>
-      {X.map((x) => <div key={x} className="tut-col small" style={{ left: x - 42 }} />)}
-      {b === 5 && <div className="tut-glow" style={{ left: X[0] - 44, top: BASE - 3 * (H + GAP) - 8 }} />}
-      {[B.x2, B.p3, B.m7, B.n2, B.x5, B.n5].map((id) => (
-        <Piece key={id} id={id} at={at[id]} cls={`${id === B.n5 && b === 1 ? 'lifted' : ''} ${id === B.n5 && b === 2 ? 'land' : ''} ${b === 5 && tower.includes(id) ? 'win' : ''}`} />
-      ))}
-      {/* 층수 세기: 아래부터 1층, 2층, 3층 */}
-      {b === 3 && tower.map((id, i) => (
-        <span key={i} className="tut-floor" style={{ left: X[0] + 26, top: pos(X[0], i).top + 6, animationDelay: `${i * 0.35}s` }}>{i + 1}층</span>
-      ))}
-      {b === 5 && <div className="tut-burst">성공!</div>}
-    </div>
+    <>
+      <Badges />
+      <button type="button" className="tut-col tut-drop" style={{ left: L - 50, height: 200 }} aria-label="왼쪽 탑에 놓기"
+        onClick={() => { if (picked) place(true); }} />
+      <button type="button" className="tut-col tut-drop" style={{ left: R - 50, height: 200 }} aria-label="오른쪽 탑"
+        onClick={() => { if (picked) setPicked(false); }} />
+      <Piece id={B.x2} at={pos(L, 1)} cls={done ? 'win' : ''} />
+      <Piece id={B.p3} at={pos(L, 0)} cls={done ? 'win' : ''} />
+      <Piece id={B.m7} at={pos(R, 0)} />
+      <Block id={B.n5} key={`m${miss}`} className={`tut-piece tut-me ${drag ? 'dragging' : ''} ${picked ? 'lifted' : ''} ${done ? 'win land' : ''} ${miss ? 'back' : ''}`}
+        style={{ ...at5, width: W, '--block-h': `${H}px` }} onPointerDown={onDown} role="button" aria-label="숫자 블록 5. 끌어서 왼쪽 탑 위에 놓으세요" />
+      {!done && !drag && !picked && <span className="tut-hand guide" style={{ left: start5.left + W / 2, top: start5.top + 16 }} aria-hidden="true">👆</span>}
+      {done && <span className="tut-eq" style={{ left: L + 46, top: pos(L, 1).top + 2 }}>= 13</span>}
+      <Tag tone={done ? 'ok' : ''}>{done ? '완성! 1수 만에 해냈어요' : picked ? '이제 왼쪽 탑을 누르세요' : '5를 끌어서 왼쪽 탑 위에 놓아 보세요'}</Tag>
+    </>
   );
 }
 
-// ---------- 5. 도전 & 더 적은 수로 도전 ----------
-const D5 = [900, 1000, 1500, 1600, 2000, 800];
-function Scene5() {
-  const b = useBeats(D5, 5);
+// ---------- 6. 여럿이 할 때: 도전 ----------
+const D6 = [1000, 1000, 1300, 1500, 2800];
+function Scene6({ play }) {
+  const b = play.beat;
   return (
-    <div className="tut-stage s5">
+    <>
       <div className="tut-buzz-row">
-        <button type="button" tabIndex={-1} className={`buzzer tut-buzzer ${b === 1 ? 'press' : ''}`} aria-hidden="true"><b className="kor">도전!</b></button>
+        <span className={`buzzer tut-buzzer ${b === 1 ? 'press' : ''}`} aria-hidden="true"><b className="kor">도전!</b></span>
       </div>
+      {b <= 1 && <span className={`tut-hand ${b === 1 ? 'press' : ''}`} style={{ left: 150, top: 92 }} aria-hidden="true">👆</span>}
       <div className="tut-players">
         <div className={`tut-p ${b >= 4 ? 'dim' : ''}`}>
           <span className="avatar c0">P1</span>
-          {b >= 1 && <span className={`tut-bubble ${b >= 3 ? 'old' : ''}`}>{b === 1 ? '도전!' : '4수!'}</span>}
-          {b >= 2 && <small className="tut-mean">4번 옮겨서 만들게요</small>}
+          {b >= 2 && <span className={`tut-bubble ${b >= 3 ? 'old' : ''}`}>4수!</span>}
         </div>
         <div className={`tut-p ${b >= 4 ? 'win' : ''}`}>
           <span className="avatar c1">P2</span>
-          {b >= 3 && <span className="tut-bubble cut">3수로 도전!</span>}
-          {b >= 3 && <small className="tut-mean">나는 3번이면 돼요</small>}
+          {b >= 3 && <span className="tut-bubble cut">3수!</span>}
         </div>
       </div>
-      <p className="tut-sub">{b <= 1 ? '몇 수에 될지 보이면 [도전]' : b === 2 ? 'P1: 4수 만에 만들 수 있다고 선언' : b === 3 ? 'P2: 더 적은 3수로 할 수 있으면 도전 가능' : 'P2가 풀어요 · 정확히 3수로 완성하면 +2'}</p>
+      <Tag tone={b >= 4 ? 'ok' : ''}>{['몇 수면 완성할지 보이면', '[도전]을 누르고', 'P1: 4수 만에 할게요', 'P2: 나는 3수면 돼요', 'P2가 도전! 딱 3수로 완성하면 점수'][b]}</Tag>
+    </>
+  );
+}
+
+const STEPS = [
+  { scene: Scene1, beats: D1, cap: [<>탑 <b>하나</b>를 <b>목표 층수</b>만큼 쌓아서,</>, <>계산한 값이 <b>타깃 넘버</b>가 되면 완성!</>] },
+  { scene: Scene2, beats: D2, cap: [<>맨 위는 <b>숫자 블록</b>, 그 아래는 전부 <b>기호 블록</b>.</>, <>탑은 <b>위에서부터</b> 차례로 계산해요.</>] },
+  { scene: Scene3, beats: D3, cap: [<>계산은 보통 수식처럼 <b>× 먼저</b>.</>, <>5 + 3 × 2는 5 + 6 = <b>11</b>이에요.</>] },
+  { scene: Scene4, beats: D4, cap: [<>맨 위부터 원하는 만큼 옮기면 <b>1수</b>.</>, <>놓기 전에 <b>뒤집어도</b> 그대로 1수예요.</>] },
+  { scene: Scene5, interactive: true, cap: [<>직접 해 볼까요?</>, <><b>5</b>를 왼쪽 탑 위에 올려 <b>13</b>을 만들어요.</>] },
+  { scene: Scene6, beats: D6, cap: [<>여럿이 할 땐, 몇 수면 될지 보이면 <b>[도전]</b>!</>, <><b>더 적은 수</b>를 말한 사람이 도전해요.</>] },
+];
+
+/** 무대를 화면 크기에 맞춰 확대 */
+function useStageScale(ref) {
+  const [k, setK] = useState(1);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const fit = () => {
+      const r = el.getBoundingClientRect();
+      setK(Math.max(0.7, Math.min(1.7, (r.width - 16) / SW, (r.height - 8) / SH)));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return k;
+}
+
+function Stage({ step, k, onSolved }) {
+  const S = step.scene;
+  const play = useBeats(step.beats || [1000], step.interactive ? 0 : reduce() ? 1 : 2);
+  return (
+    <div className="tut-stage-box" style={{ width: SW * k, height: SH * k }}>
+      <div className={`tut-stage ${play.fade ? 'fade' : ''} ${play.snap ? 'no-anim' : ''}`} style={{ transform: `scale(${k})` }}>
+        <S play={play} onSolved={onSolved} scale={k} />
+      </div>
+      {!step.interactive && play.stopped && <button className="btn small tut-replay" onClick={play.replay}>↻ 다시 보기</button>}
     </div>
   );
 }
 
-// 자막: 한 단계에 두 줄(문장 하나씩). 핵심 낱말만 형광펜으로
-const STEPS = [
-  { scene: Scene1, cap: [<><b>보라색은 숫자</b>, 나머지 색은 기호 블록이에요.</>, <>완성된 탑은 <b>맨 위가 숫자</b>, 그 아래는 <b>모두 기호</b>예요.</>] },
-  { scene: Scene2, cap: [<>한 탑의 위에서 원하는 만큼 들어 다른 탑에 놓으면 <b>1수</b>예요.</>, <>놓기 전에 든 묶음을 <b>뒤집어서</b> 놓을 수 있고, 이때도 옮기기와 뒤집기를 합쳐 <b>1수</b>로 쳐요.</>] },
-  { scene: Scene3, cap: [<>탑은 <b>위에서 아래로</b> 읽어요.</>, <>일반 수식처럼 <b>×를 먼저</b>, 그다음 +와 −를 계산해요.</>] },
-  { scene: Scene4, cap: [<><b>목표 층수</b>는 탑의 블록 개수, <b>타깃 넘버</b>는 그 탑을 계산한 값이에요.</>, <><b>어느 탑이든 하나</b>만 둘 다 맞추면 성공! 다음 라운드는 지금 탑 그대로 이어져요.</>] },
-  { scene: Scene5, cap: [<>목표 층수와 타깃 넘버를 <b>몇 수 만에</b> 만들 수 있을지 보이면 <b>도전</b>을 누르고 선언해요.</>, <>다른 사람이 <b>더 적은 수</b>로 할 수 있다면 그 사람도 도전할 수 있어요. 가장 적은 수를 부른 사람이 풀어요.</>] },
-];
-
 export default function Tutorial({ onClose, onRules }) {
   const [i, setI] = useState(0);
+  const [solved, setSolved] = useState(false);
+  const wrapRef = useRef(null);
+  const k = useStageScale(wrapRef);
   const done = () => {
     try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch { /* 저장 불가 */ }
     onClose();
@@ -205,24 +300,27 @@ export default function Tutorial({ onClose, onRules }) {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   });
-  const S = STEPS[i].scene;
+  const step = STEPS[i];
   const last = i === STEPS.length - 1;
+  const waiting = step.interactive && !solved;
   return (
     <div className="tut" role="dialog" aria-modal="true" aria-label={`규칙 한눈에 보기 ${i + 1}/${STEPS.length}단계`}>
       <header className="tut-head">
         <span className="tut-step">{i + 1} / {STEPS.length}</span>
         <button className="btn ghost small" onClick={done}>건너뛰기</button>
       </header>
-      <div className="tut-cap" aria-live="polite" key={`c${i}`}>{STEPS[i].cap.map((line, k) => <p key={k}>{line}</p>)}</div>
-      <div className="tut-stage-wrap" key={`s${i}`}><S /></div>
+      <div className="tut-cap" aria-live="polite" key={`c${i}`}>{step.cap.map((line, n) => <p key={n}>{line}</p>)}</div>
+      <div className="tut-stage-wrap" ref={wrapRef}>
+        <Stage key={i} step={step} k={k} onSolved={() => setSolved(true)} />
+      </div>
       <footer className="tut-foot">
         <button className="btn" disabled={i === 0} onClick={() => setI(i - 1)}>이전</button>
-        <span className="tut-dots" aria-hidden="true">{STEPS.map((_, k) => <i key={k} className={k === i ? 'on' : ''} />)}</span>
+        <span className="tut-dots" aria-hidden="true">{STEPS.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</span>
         {last
           ? <button className="btn primary" onClick={done}>바로 시작하기</button>
-          : <button className="btn primary" onClick={() => setI(i + 1)}>다음</button>}
+          : <button className={`btn ${waiting ? '' : 'primary'}`} onClick={() => setI(i + 1)}>{waiting ? '넘어가기' : '다음'}</button>}
       </footer>
-      {last && onRules && <button className="link tut-more" onClick={() => { done(); onRules(); }}>자세한 규칙 보기</button>}
+      {last && onRules && <button className="link tut-more" onClick={() => { done(); onRules(); }}>자세한 규칙 보기 (시간·점수·승리 조건)</button>}
     </div>
   );
 }

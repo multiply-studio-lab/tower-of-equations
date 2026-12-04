@@ -984,3 +984,71 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .tut-open small { display: block; font-family: var(--text); font-size: .75rem; color: var(--ink-soft); }
 /* 코치마크: 한 번에 건너뛰기 */
 .cm-skip { position: fixed; top: calc(.7rem + env(safe-area-inset-top)); right: .7rem; z-index: 2; background: #fff; color: var(--ink); }
+
+.tut-why b { font-family: var(--round); font-size: .95rem; color: #7dffb4; }
+.tut-stage.s1 .tut-why { min-height: 2.6em; line-height: 1.35; }
+
+/* =========================================================
+   튜토리얼 v2 (전문가 회의 반영): 큰 무대, 손가락, 위쪽 상태 글, 그룹 뒤집기
+   ========================================================= */
+.tut-stage-wrap { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; }
+.tut-stage-box { position: relative; }
+.tut-stage { position: absolute !important; left: 0; top: 0; width: 300px !important; height: 280px !important; transform-origin: 0 0;
+  background: rgba(20,24,90,.45); border-radius: 22px; box-shadow: inset 0 0 0 3px rgba(255,255,255,.12); transition: opacity .26s ease; }
+.tut-stage.fade { opacity: 0; }
+.tut-stage.no-anim *, .tut-group.no-anim, .tut-group.no-anim * { transition: none !important; animation: none !important; }
+.tut-col { position: absolute; bottom: 22px; width: 100px; border-radius: 14px; background: rgba(255,255,255,.07); border: 0; padding: 0; }
+.tut-drop { cursor: pointer; }
+.tut-drop:focus-visible { outline: 3px solid #ffe27a; }
+
+/* 위쪽 상태 글: 지금 장면에서 볼 것 한 줄 */
+.tut-tag { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; z-index: 6; white-space: nowrap;
+  background: #fff; color: var(--ink); font-family: var(--text); font-weight: 700; font-size: .86rem; padding: .22rem .75rem; border-radius: 99px;
+  box-shadow: 0 3px 0 rgba(20,24,90,.3); animation: capin .3s var(--pop); }
+.tut-tag.ok { background: #2fbf78; color: #fff; }
+.tut-tag.no { background: #ff5a6e; color: #fff; }
+.tut-badges { top: 42px !important; }
+.tut-badges .tb { font-size: .78rem; }
+
+/* 블록 상태 */
+.tut-piece.scan { box-shadow: inset 0 2px 0 rgba(255,255,255,.45), inset 0 -4px 0 var(--edge), 0 0 0 3px #fff, 0 0 16px #fff; transform: scale(1.06); }
+.tut-piece.pair { box-shadow: inset 0 2px 0 rgba(255,255,255,.45), inset 0 -4px 0 var(--edge), 0 0 0 3px #ffe27a; }
+.tut-piece.bad { box-shadow: inset 0 2px 0 rgba(255,255,255,.45), inset 0 -4px 0 var(--edge), 0 0 0 3px #ff5a6e; animation: shake .42s ease; }
+.tut-order { position: absolute; font-family: var(--round); font-weight: 700; font-size: 1.3rem; color: #ffe27a; animation: bump .35s var(--pop); }
+.tut-eq { position: absolute; font-family: var(--round); font-weight: 700; font-size: 1.5rem; color: #7dffb4; animation: bump .45s var(--pop); white-space: nowrap; }
+.tut-floor { font-size: .8rem !important; }
+.tut-expr { position: absolute; display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; font-family: var(--round); font-weight: 700; font-size: 1.45rem; right: auto; max-width: 150px; }
+.tut-expr.big { font-size: 1.35rem; max-width: 170px; }
+.tok.no { color: #ff7b8a; font-size: 2.2rem; animation: bump .4s var(--pop); }
+
+/* 손가락 */
+.tut-hand { position: absolute; z-index: 7; font-size: 1.9rem; line-height: 1; pointer-events: none; transform: translate(-30%, 0);
+  transition: left .42s var(--pop), top .42s var(--pop), transform .15s; filter: drop-shadow(0 3px 3px rgba(0,0,0,.35)); }
+.tut-hand.press { transform: translate(-30%, -4px) scale(.85); }
+.tut-hand.guide { animation: handguide 1.6s ease-in-out infinite; }
+@keyframes handguide { 0% { transform: translate(-30%, 0); opacity: 1; } 55% { transform: translate(-120px, -40px); opacity: 1; } 75%, 100% { transform: translate(-120px, -40px); opacity: 0; } }
+
+/* 1수: 묶음을 통째로 들어 180° 뒤집기 (글자는 똑바로 유지) */
+.tut-group { position: absolute; display: flex; flex-direction: column; gap: 5px; z-index: 4;
+  transition: left .5s var(--pop), top .45s var(--pop), transform .6s var(--pop), filter .2s; }
+.tut-group.lifted { filter: drop-shadow(0 14px 12px rgba(0,0,0,.35)); }
+.tut-group.flipped { transform: rotate(180deg); }
+.tut-group .tut-gb { transition: transform .6s var(--pop); }
+.tut-group.flipped .tut-gb { transform: rotate(180deg); }
+.tut-group.land { animation: land2 .42s var(--pop); }
+.tut-group.flipped.land { animation: none; }
+.tut-flipmark { position: absolute; font-size: 2rem; color: #ffe27a; animation: spinin .6s var(--pop); }
+.tut-count { top: auto !important; bottom: 6px; right: 10px; }
+
+/* 직접 해 보기 */
+.tut-me { cursor: grab; touch-action: none; z-index: 5; }
+.tut-me.dragging { transition: none; cursor: grabbing; transform: scale(1.08); box-shadow: 0 14px 18px rgba(0,0,0,.35); }
+.tut-me.back { animation: shake .42s ease; }
+
+/* 다시 보기 */
+.tut-replay { position: absolute; left: 50%; bottom: -46px; transform: translateX(-50%); background: #fff; white-space: nowrap; }
+.tut-stage-box { margin-bottom: 40px; }
+@media (prefers-reduced-motion: reduce) { .tut-hand.guide { animation: none; } .tut-group, .tut-group .tut-gb { transition: none; } }
+.tut-expr .tok.result { font-size: 1.7rem; }
+.tut-stage .tut-buzz-row { padding-top: 46px; }
+.tut-stage .tut-players { margin-top: 26px; }
