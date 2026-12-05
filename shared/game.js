@@ -147,6 +147,8 @@ export function randomStart(rng = Math.random) {
 // ---------- 난이도 ----------
 
 export const DIFFICULTY = {
+  // 어린이: 2~3층 낮은 탑, 타깃 넘버 20 이하, 되도록 1수 (1수 문제가 없을 때만 2수)
+  kids: { label: '어린이', floors: [2, 3], moves: [1, 2], maxTarget: 20 },
   easy: { label: '쉬움', floors: [3, 4, 5], moves: [1, 2] },
   normal: { label: '보통', floors: [3, 4, 5, 6], moves: [3, 4] },
   // 어려움: 3수 이하로는 절대 안 풀리고(정확히 확인), 6~7수짜리 해답이 있는 문제

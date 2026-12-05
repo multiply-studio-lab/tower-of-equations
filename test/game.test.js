@@ -76,7 +76,7 @@ test('마지막 1수 스캔 결과 = 그 깊이까지 직접 저장한 BFS 결�
 
 test('출제: 해답 경로를 실제로 따라가면 완성되고, 더 짧은 해는 없다', () => {
   const rng = makeRng(42);
-  for (const diff of ['easy', 'normal', 'hard']) {
+  for (const diff of ['kids', 'easy', 'normal', 'hard']) {
     const st = randomStart(rng);
     const p = makeProblem(st, diff, rng);
     assert.ok(p, diff);
@@ -112,4 +112,21 @@ test('어려움: 3수 이하로는 안 풀리고, 5~7수 해답은 실제로 완
     assert.notEqual(findComplete(cur, p.floors, p.target), -1);
     console.log(`  hard: 타깃 ${p.target}, ${p.floors}층, 해답 ${p.solution.length}수${p.exact ? '(정확한 최소)' : ''} (${p.ms}ms)`);
   }
+});
+
+test('어린이: 2~3층, 타깃 20 이하, 대부분 1수', () => {
+  const rng = makeRng(7);
+  let one = 0, n = 0;
+  for (let t = 0; t < 100; t++) {
+    const p = makeProblem(randomStart(rng), 'kids', rng);
+    assert.ok(p);
+    if (p.difficulty !== 'kids') continue;
+    n++;
+    assert.ok([2, 3].includes(p.floors), `층수 ${p.floors}`);
+    assert.ok(p.target >= 1 && p.target <= 20, `타깃 ${p.target}`);
+    assert.ok(p.minMoves <= 2);
+    if (p.minMoves === 1) one++;
+  }
+  assert.ok(n >= 95, `어린이 문제 ${n}/100`);
+  assert.ok(one / n > 0.6, `1수 비율 ${one}/${n}`);
 });

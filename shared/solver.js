@@ -197,7 +197,7 @@ export function minMoves(start, floors, target) {
   return e ? { depth: e.depth, moves: pathTo(nodes, e) } : null;
 }
 
-const ORDER = ['hard', 'normal', 'easy'];
+const ORDER = ['hard', 'normal', 'easy', 'kids'];
 
 /** 층수를 먼저 고르게(후보가 있는 층수 중 균등) 뽑고, 그 층수 안에서 후보를 뽑는다 → 낮은 층만 몰리지 않게 */
 function pickByFloor(cands, rng) {
@@ -221,14 +221,15 @@ export function makeProblem(start, difficulty = 'normal', rng = Math.random) {
   const maxMoves = DIFFICULTY[difficulty].moves[1];
   const { table, nodes } = analyze(start, Math.min(2, Math.max(1, maxMoves - 1)), true);
   const exactUpTo = Math.min(3, maxMoves); // 표가 정확한 범위
-  const tries = ORDER.slice(ORDER.indexOf(difficulty));
+  // 어린이에 맞는 문제가 없으면 쉬움으로
+  const tries = difficulty === 'kids' ? ['kids', 'easy'] : ORDER.slice(ORDER.indexOf(difficulty), ORDER.indexOf('easy') + 1);
   for (const dk of tries) {
     const cfg = DIFFICULTY[dk];
     const cands = [];
     if (cfg.moves[0] <= exactUpTo) {
       for (const [k, e] of table) {
         const [f, v] = k.split(':').map(Number);
-        if (!cfg.floors.includes(f) || v < TARGET_MIN || v > TARGET_MAX) continue;
+        if (!cfg.floors.includes(f) || v < TARGET_MIN || v > (cfg.maxTarget || TARGET_MAX)) continue;
         if (e.depth < cfg.moves[0] || e.depth > cfg.moves[1]) continue;
         cands.push({ f, v, path: pathTo(nodes, e), exact: true });
       }
@@ -245,7 +246,7 @@ export function makeProblem(start, difficulty = 'normal', rng = Math.random) {
     else {
       // 수 길이별로 고르게 (짧은 해가 훨씬 많아서 그냥 뽑으면 한쪽으로 몰림)
       const lens = [...new Set(cands.map((x) => x.path.length))];
-      const L = lens[Math.floor(rng() * lens.length)];
+      const L = dk === 'kids' ? Math.min(...lens) : lens[Math.floor(rng() * lens.length)];
       list = cands.filter((x) => x.path.length === L);
     }
     const c = pickByFloor(list, rng);

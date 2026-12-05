@@ -445,7 +445,9 @@ function Stepper({ value, min, max, onChange }) {
 }
 
 function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, flip, setFlip, reset, flipInPlace, confirmMove }) {
-  const [n, setN] = useState(6);
+  const startN = state.settings?.difficulty === 'kids' ? 2 : 6; // 어린이는 2수부터
+  const [n, setN] = useState(startN);
+  useEffect(() => { if (state.phase === 'declare') setN(startN); }, [state.phase, state.round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [bidN, setBidN] = useState(1);
   useEffect(() => { if (state.lowest) setBidN(Math.max(1, state.lowest.n - 1)); }, [state.lowest?.n]);
   const spectator = !meP || meP.spectator;
