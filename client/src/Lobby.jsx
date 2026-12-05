@@ -42,9 +42,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
       </header>
 
       {state.solo && (
-        <p className="solo-line">{s.practice
-          ? '문제가 뜨면 바로 풀어요 · 수 제한 없음 · 막히면 해답 보기'
-          : '도전 → 몇 수 만에 만들지 선언 → 정확히 그 수로 완성하면 +1, 못 하면 −1'}</p>
+        <p className="solo-line">[도전] → 몇 수 만에 완성할지 선언 → 정확히 그 수로 완성하면 +1점</p>
       )}
 
       {!state.solo && <section className="card room-card">
@@ -75,8 +73,6 @@ export default function Lobby({ state, me, onLeave, toast }) {
         <Seg label="난이도" value={s.difficulty} disabled={!isHost}
           options={Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label])}
           onChange={(v) => set({ difficulty: v })} />
-        {state.solo && <Seg label="방식" value={!!s.practice} disabled={!isHost}
-          options={[[true, '빠른 연습'], [false, '실전처럼']]} onChange={(v) => set({ practice: v })} />}
         {!(state.solo && s.practice) && <Seg label="목표 점수" value={s.winScore} disabled={!isHost}
           options={[[5, '5점'], [7, '7점'], [10, '10점']]} onChange={(v) => set({ winScore: v })} />}
         {!(state.solo && s.practice) && <Seg label="라운드" value={s.roundCap} disabled={!isHost}
@@ -100,7 +96,6 @@ export default function Lobby({ state, me, onLeave, toast }) {
         { sel: '[data-coach="qr"]', title: 'QR로 부르기', text: 'QR 코드를 보여 주세요. 친구가 카메라로 찍으면 같은 방에 들어와요.' },
         { sel: '[data-coach="share"]', title: '초대 공유', text: '방 링크를 복사하거나 메신저로 공유해 친구를 초대해요.' },
         { sel: '[data-coach="난이도"]', title: '난이도', text: '쉬운 난이도일수록 적은 수로 풀 수 있는 문제가 나와요. 처음이라면 쉬움부터 시작해 보세요!' },
-        { sel: '[data-coach="방식"]', title: '방식', text: '빠른 연습은 도전이나 수 선언 없이 바로 풀어요. 실전처럼은 여럿이 할 때처럼 도전하고, 수를 선언한 뒤 풀어요.' },
         { sel: '[data-coach="목표 점수"]', title: '목표 점수', text: '목표 점수에 먼저 도달하면 게임이 끝나요.' },
         { sel: '[data-coach="라운드"]', title: '라운드', text: '진행할 라운드 수를 정해요. 정한 라운드가 끝나면 점수가 가장 높은 사람이 이겨요. 없음은 목표 점수에 도달할 때까지 진행해요.' },
         { sel: '[data-coach="탑의 값"]', title: '탑의 값', text: '보이기를 고르면 각 탑의 계산값이 보여요. 숨기면 직접 계산해야 해요.' },

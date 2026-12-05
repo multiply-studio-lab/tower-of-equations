@@ -606,7 +606,7 @@ function ResultSheet({ state, players, me, toast, replay }) {
       </div>
       {r.void
         ? <p>아무도 도전하지 않았어요. 탑은 그대로, 다음 문제로 넘어갑니다.</p>
-        : !r.practice && replay?.view !== 'answer' && <p className="res-who">P{p?.num} {p?.nick}{r.declared == null ? '' : ` · ${r.stolen ? '더 적은 수로 도전 · ' : ''}${r.declared}수 선언, ${r.used}수 사용`}</p>}
+        : !r.practice && replay?.view !== 'answer' && <p className="res-who">P{p?.num} {p?.nick}{r.declared == null ? '' : ` · ${r.stolen ? '더 적은 수로 도전 · ' : ''}${r.declared}수 선언, ${r.used}수 사용${r.minMoves ? ` · 최소 ${r.minMoves}수` : ''}`}</p>}
       {r.tieContinue && <p className="tie-note">{state.settings.winScore}점 도달! 하지만 최하위가 동률이라 게임을 계속합니다.</p>}
       {steps.length > 0 && (
         <div className="calc">

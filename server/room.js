@@ -40,7 +40,7 @@ export class Room {
     this.players = new Map(); // id → player
     this.order = [];          // 입장 순서 (플레이어 번호)
     this.hostId = null;
-    this.settings = { difficulty: 'normal', winScore: 7, roundCap: solo ? 0 : 20, showValue: solo, practice: solo };
+    this.settings = { difficulty: 'normal', winScore: 7, roundCap: solo ? 0 : 20, showValue: solo, practice: false }; // 혼자 하기도 도전 → 수 선언 → 풀기
     this.phase = PHASE.LOBBY;
     this.round = 0;
     this.stacks = null;
@@ -145,7 +145,6 @@ export class Room {
     if ([5, 7, 10].includes(s.winScore)) this.settings.winScore = s.winScore;
     if ([0, 10, 20, 30].includes(s.roundCap)) this.settings.roundCap = s.roundCap;
     if (typeof s.showValue === 'boolean') this.settings.showValue = s.showValue;
-    if (typeof s.practice === 'boolean' && this.solo) this.settings.practice = s.practice;
     if (s.difficulty) this.prepareFirst();
     this.broadcast();
     return null;

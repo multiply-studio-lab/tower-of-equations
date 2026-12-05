@@ -1060,3 +1060,92 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .pb-seg:not(.on) b { font-size: .7rem; }
 .tut-tag { max-width: 296px; font-size: .8rem; }
 .tut-badges { top: 50px !important; }
+
+/* =========================================================
+   튜토리얼 v3: 설명마다 [다음], 글은 자막 카드에만
+   ========================================================= */
+.tut-cap { text-align: left; min-height: 0; }
+.tut-cap-head { display: flex; justify-content: space-between; align-items: center; font-family: var(--text); font-weight: 800; font-size: .78rem; color: var(--blue); margin-bottom: .25rem; }
+.tut-subdots { display: flex; gap: .25rem; }
+.tut-subdots i { width: 16px; height: 5px; border-radius: 3px; background: #dfe3f5; display: block; }
+.tut-subdots i.on { background: var(--blue); }
+.tut-cap > p { margin: 0; min-height: 2.9em; animation: capin .35s var(--pop); word-break: keep-all; }
+.tut-badges { top: 10px !important; }
+.tut-tag { display: none; }
+
+/* 탑 자리 */
+.tut-col { transition: left .5s var(--pop), width .5s var(--pop), top .5s var(--pop), height .5s var(--pop), opacity .35s, box-shadow .2s; }
+.tut-col.pick { box-shadow: 0 0 0 3px #ffe27a, 0 0 18px rgba(255,226,122,.55); background: rgba(255,226,122,.12); }
+.tut-col.target { box-shadow: 0 0 0 3px #fff; background: rgba(255,255,255,.14); animation: pulse 1s ease-in-out infinite; }
+.tut-col.bad { box-shadow: 0 0 0 3px #ff5a6e; }
+.tut-col.gone, .tut-piece.gone { opacity: 0; pointer-events: none; }
+.tut-piece { transition: left .45s var(--pop), top .45s var(--pop), width .45s var(--pop), opacity .35s, transform .18s var(--pop), box-shadow .18s; }
+.tut-pin { position: absolute; transform: translateX(-50%); background: #ffe27a; color: #5c3a00; font-family: var(--text); font-weight: 800; font-size: .8rem; padding: .15rem .55rem; border-radius: 99px; white-space: nowrap; animation: bump .45s var(--pop); }
+.tut-pin::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: #ffe27a; }
+.tut-num4 { position: absolute; text-align: center; font-family: var(--text); font-weight: 700; font-size: .9rem; color: #dfe4ff; }
+.tut-num4 b { color: #fff; font-size: 1.05rem; }
+
+/* 숫자가 날아와 수식 완성 */
+.tut-fx { position: absolute; font-family: var(--round); font-weight: 700; color: #fff; }
+.tut-fx .row { display: flex; gap: .35rem; font-size: 1.45rem; white-space: nowrap; }
+.tut-fx .fly { display: inline-block; animation: tokfly .55s var(--pop) both; }
+.tut-fx .res { margin-top: .2rem; font-size: 1.6rem; color: #7dffb4; animation: bump .5s var(--pop) both; }
+.tut-fx .res b { font-size: 2.2rem; }
+@keyframes tokfly { from { transform: translate(var(--fx), var(--fy)) scale(.7); opacity: 0; } 25% { opacity: 1; } to { transform: none; opacity: 1; } }
+.tut-floor { animation: bump .4s var(--pop) both; }
+.tut-done { position: absolute; font-family: var(--kor); font-size: 1.7rem; color: #7dffb4; animation: bump .5s var(--pop) both; text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+
+/* 2단계 이름표 */
+.tut-why { line-height: 1.25; white-space: nowrap; animation: capin .3s var(--pop); }
+.tut-why small { display: block; font-size: .78rem; color: #fff; font-weight: 600; padding-left: 1.1em; }
+.tut-why.no { color: #ff9aa6; }
+.tut-x { position: absolute; font-family: var(--round); font-weight: 700; font-size: 2.6rem; color: #ff5a6e; line-height: 1; animation: bump .4s var(--pop); }
+
+/* 4·5단계 아래 버튼 줄 (실제 게임 버튼 모양) */
+.tut-bar { position: absolute; left: 0; right: 0; top: 222px; height: 30px; }
+.tb-btn { position: absolute; top: 0; height: 30px; display: grid; place-items: center; border: 0; border-radius: 10px; padding: 0;
+  background: #fff; color: var(--ink); font-family: var(--text); font-weight: 800; font-size: .8rem; box-shadow: 0 3px 0 rgba(20,24,90,.35); animation: capin .25s var(--pop); white-space: nowrap; }
+.tb-btn.primary { background: var(--blue); color: #fff; box-shadow: 0 3px 0 var(--blue-edge); }
+.tb-btn.on { background: #ffe27a; color: #5c3a00; }
+.tb-btn.hint { outline: 3px solid #ffe27a; outline-offset: 2px; }
+.tut-bar.live .tb-btn { cursor: pointer; }
+.tut-bar.live .tb-btn:active { transform: translateY(2px); }
+.tut-bar-note { position: absolute; left: 0; right: 0; top: 226px; margin: 0; text-align: center; font-family: var(--text); font-weight: 700; font-size: .85rem; color: #dfe4ff; }
+.tut-bar-note.ok { color: #7dffb4; font-family: var(--round); font-size: 1.2rem; top: 220px; animation: bump .45s var(--pop); }
+.tut-count { top: 8px !important; bottom: auto !important; right: 10px; }
+.tut-hand.tap { animation: handtap 1s ease-in-out infinite; }
+@keyframes handtap { 0%, 100% { transform: translate(-30%, 0); } 45% { transform: translate(-30%, -6px) scale(.86); } }
+.tut-piece.sel { box-shadow: inset 0 2px 0 rgba(255,255,255,.45), inset 0 -4px 0 var(--edge), 0 0 0 3px #fff, 0 12px 14px rgba(0,0,0,.3); }
+.tut-me { cursor: pointer; touch-action: manipulation; }
+.tut-empty { position: absolute; width: 100px; text-align: center; font-family: var(--text); font-weight: 700; font-size: .85rem; color: rgba(255,255,255,.45); pointer-events: none; }
+
+/* 6단계 */
+.tut-buzz6 { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); min-height: 50px; padding: .3rem 2rem; }
+.tut-buzz6.press { transform: translateX(-50%) translateY(5px) scale(.96); }
+.tut-p6 { position: absolute; top: 100px; transform: translateX(-50%); transition: opacity .3s, transform .3s var(--pop); }
+.tut-p6 .avatar { width: 50px; height: 50px; font-size: 1rem; }
+.tut-p6.win .avatar { box-shadow: 0 0 0 4px #ffe27a, 0 0 18px #ffe27a; }
+.tut-p6.dim { opacity: .45; }
+.tut-crown { position: absolute; top: 74px; transform: translateX(-50%); background: #ffe27a; color: #5c3a00; font-family: var(--text); font-weight: 800; font-size: .75rem;
+  padding: .08rem .5rem; border-radius: 99px; white-space: nowrap; transition: left .6s var(--pop); z-index: 2; }
+.tut-bubble.b6 { position: absolute; top: 158px; transform: translateX(-50%); font-family: var(--text); font-weight: 800; font-size: .85rem; }
+.tut-score { position: absolute; top: 194px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,.12);
+  border-radius: 12px; padding: .2rem .6rem; animation: bump .45s var(--pop) both; white-space: nowrap; }
+.tut-score b { font-family: var(--round); font-size: 1.2rem; color: #7dffb4; }
+.tut-score.two b { color: #ffe27a; }
+.tut-score small { font-family: var(--text); font-weight: 700; font-size: .72rem; }
+.tut-score-note { position: absolute; left: 0; right: 0; top: 252px; margin: 0; text-align: center; font-family: var(--text); font-weight: 600; font-size: .75rem; color: #c9cff5; }
+.tut-replay { bottom: -42px; }
+.tut-stage-box { margin-bottom: 44px; }
+@media (prefers-reduced-motion: reduce) { .tut-fx .fly, .tut-fx .res { animation: none; opacity: 1; } }
+/* 가운데 맞춤은 translate 속성으로 (튀어나오는 애니메이션의 transform과 섞이지 않게) */
+.tut-pin, .tut-bubble.b6, .tut-score, .tut-p6, .tut-crown, .tut-buzz6 { transform: none; translate: -50% 0; }
+.tut-buzz6.press { transform: translateY(5px) scale(.96); }
+.tut-count.low { top: 226px !important; right: auto; left: 50%; translate: -50% 0; }
+.tut-cap-tools { display: flex; align-items: center; gap: .5rem; }
+.tut-again { border: 0; background: #eef0fb; color: var(--ink); font-family: var(--text); font-weight: 800; font-size: .72rem; border-radius: 99px; padding: .18rem .55rem; cursor: pointer; white-space: nowrap; }
+.tut-again:active { transform: translateY(1px); }
+.tut-stage-box { margin-bottom: 0; }
+.tut-foot .btn { white-space: nowrap; }
+@media (max-width: 360px) { .tut-foot .btn { min-width: 0; padding-left: .9rem; padding-right: .9rem; } }
+.solo-line { margin-bottom: 1.3rem; word-break: keep-all; }
