@@ -1192,3 +1192,17 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .move-row { flex-wrap: wrap; }
 .move-row .btn.item-undo, .move-row .btn.ghost.small { min-height: 36px; padding: .3rem .7rem; font-size: .85rem; }
 @media (max-height: 560px) { .ch-row .msg { font-size: .78rem; line-height: 1.3; } .move-row { gap: .35rem; } }
+/* 탑 칸 너비: 바닥 글자 길이와 상관없이 4칸을 똑같이 (4번 탑이 화면 밖으로 밀리지 않게) */
+.board { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.column { min-width: 0; }
+.base { overflow: hidden; min-width: 0; padding: .3rem .25rem; gap: .15rem; }
+.base .eq { min-width: 0; overflow: hidden; text-overflow: clip; }
+.hchip { flex-shrink: 0; }
+@media (max-width: 440px) {
+  .base .tname small { display: none; }
+  .hchip small { font-size: .62rem; }
+  .base .eq { font-size: .78rem; }
+  .hchip { font-size: .8rem; padding: 0 .3rem; }
+}
+@media (max-width: 380px) { .hchip small { display: none; } .hchip:not(.ok)::after { content: '층'; font-size: .6rem; opacity: .7; } }
+.base .eq, .base .tname { white-space: nowrap; flex-shrink: 1; }
