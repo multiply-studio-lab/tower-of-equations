@@ -252,7 +252,7 @@ export function makeProblem(start, difficulty = 'normal', rng = Math.random, avo
     else {
       // 수 길이별로 고르게 (짧은 해가 훨씬 많아서 그냥 뽑으면 한쪽으로 몰림)
       const lens = [...new Set(cands.map((x) => x.path.length))];
-      const L = (dk === 'kids' || dk === 'beginner') ? Math.min(...lens) : lens[Math.floor(rng() * lens.length)];
+      const L = lens[Math.floor(rng() * lens.length)];
       list = cands.filter((x) => x.path.length === L);
     }
     const c = pickByFloor(list, rng);

@@ -215,8 +215,8 @@ export class Room {
     if (token !== this.seq || this.phase !== PHASE.PREPARE) return; // 그 사이 방이 바뀜
     if (!prob) { this.stacks = randomStart(Math.random, this.settings.difficulty); return this.nextRound(); }
     this.problem = prob;
-    // 최근 6문제는 다시 내지 않기 (같은 문제가 되풀이되지 않게)
-    this.recent = [...(this.recent || []), `${prob.floors}:${prob.target}`].slice(-6);
+    // 한 게임 안에서 이미 낸 문제는 다시 내지 않기 (낼 문제가 없을 때만 예외)
+    this.recent = [...(this.recent || []), `${prob.floors}:${prob.target}`].slice(-50);
     this.roundStart = this.stacks.map((s) => s.slice());
     this.setPhase(PHASE.REVEAL, ms('reveal'));
     this.broadcast();
