@@ -182,3 +182,29 @@ test('혼자 하기: 혼자 시작, 버저 후 바로 도전, 다른 사람은 �
   a.disconnect(); other.disconnect();
 });
 
+
+test('되돌리기 아이템: 게임마다 1개, 수도 하나 돌려받음', async () => {
+  const a = client();
+  await call(a, 'create', { nick: '솔로', solo: true });
+  await call(a, 'settings', { difficulty: 'beginner' });
+  assert.ok((await call(a, 'start')).ok);
+  const st = await waitState(a, (s) => s.phase === 'buzz');
+  assert.equal(st.players[0].undoLeft, 1);
+  await call(a, 'buzz');
+  await waitState(a, (s) => s.phase === 'declare');
+  await call(a, 'declare', { n: 6 });
+  await waitState(a, (s) => s.phase === 'challenge');
+  assert.equal((await call(a, 'undo')).error, 'nothing_to_undo');
+  const from = st.stacks.findIndex((x) => x.length > 0);
+  const to = (from + 1) % 4;
+  const before = JSON.stringify(a.state.stacks);
+  assert.ok((await call(a, 'move', { from, to, count: 1 })).ok);
+  await waitState(a, (s) => s.challenge.used === 1);
+  assert.ok((await call(a, 'undo')).ok);
+  const s1 = await waitState(a, (s) => s.challenge.used === 0);
+  assert.equal(JSON.stringify(s1.stacks), before, '탑이 원래대로');
+  assert.equal(s1.players[0].undoLeft, 0);
+  assert.ok((await call(a, 'move', { from, to, count: 1 })).ok);
+  assert.equal((await call(a, 'undo')).error, 'no_undo_item');
+  a.disconnect();
+});

@@ -131,6 +131,8 @@ io.on('connection', (socket) => {
   roomAction('move', (r, pid, d) => r.doMove(pid, d));
   roomAction('giveUp', (r, pid) => r.giveUp(pid));
   roomAction('restart', (r, pid) => r.restart(pid));
+  roomAction('undo', (r, pid) => r.undo(pid));
+  roomAction('rematch', (r, pid) => r.rematch(pid));
   roomAction('confirm', (r, pid) => r.confirm(pid));
   roomAction('lobby', (r, pid) => r.backToLobby(pid));
   socket.on('preview', (d) => { const c = ctx(); if (c && allow()) c.room.doPreview(c.pid, d ?? null); });

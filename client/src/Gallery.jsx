@@ -106,6 +106,9 @@ const SCENES = {
   },
 };
 
+SCENES['end-lose'] = { ...SCENES.end, title: '게임 종료 (진 사람: 비)', me: 'b' };
+SCENES['challenge-undo'] = { title: '도전 — 되돌리기 아이템', game: S({ phase: 'challenge', deadlineAt: NOW + 90_000, ...bidState, challenge: challenge('a', 1) }) };
+
 function Index() {
   return (
     <main className="landing">

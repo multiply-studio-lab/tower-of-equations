@@ -28,9 +28,9 @@ function runNext() {
 }
 
 /** @returns {Promise<{target,floors,minMoves,solution,difficulty,ms}|null>} */
-export function solveInWorker(stacks, difficulty) {
+export function solveInWorker(stacks, difficulty, avoid = []) {
   return new Promise((resolve, reject) => {
-    queue.push({ input: { stacks, difficulty }, resolve, reject });
+    queue.push({ input: { stacks, difficulty, avoid }, resolve, reject });
     runNext();
   });
 }

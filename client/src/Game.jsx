@@ -445,7 +445,7 @@ function Stepper({ value, min, max, onChange }) {
 }
 
 function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, flip, setFlip, reset, flipInPlace, confirmMove }) {
-  const startN = state.settings?.difficulty === 'kids' ? 2 : 6; // 어린이는 2수부터
+  const startN = ['kids', 'beginner'].includes(state.settings?.difficulty) ? 2 : 6; // 어린이·초급은 2수부터
   const [n, setN] = useState(startN);
   useEffect(() => { if (state.phase === 'declare') setN(startN); }, [state.phase, state.round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [bidN, setBidN] = useState(1);
@@ -557,7 +557,12 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, f
                   <button className="btn" disabled={!ch.used} onClick={() => act('restart')}>처음부터</button>
                   <button className="btn ghost" onClick={() => act('giveUp')}>해답 보기</button>
                 </>
-              ) : <button className="btn ghost small" onClick={() => { if (confirm(`포기하면 −${stake}점이에요. 포기할까요?`)) act('giveUp'); }}>포기</button>}
+              ) : <>
+                <button className={`btn item-undo ${(meP?.undoLeft ?? 1) > 0 && ch.used > 0 ? '' : 'used'}`} disabled={!((meP?.undoLeft ?? 1) > 0) || !ch.used}
+                  aria-label={(meP?.undoLeft ?? 1) > 0 ? '되돌리기 아이템 1개 남음: 방금 둔 수를 무르고 수도 돌려받아요' : '되돌리기 아이템을 썼어요'}
+                  onClick={() => act('undo')}>↶ 되돌리기 <span className="item-count">{(meP?.undoLeft ?? 1) > 0 ? '×1' : '다 씀'}</span></button>
+                <button className="btn ghost small" onClick={() => { if (confirm(`포기하면 −${stake}점이에요. 포기할까요?`)) act('giveUp'); }}>포기</button>
+              </>}
             </div>
           </>
         );
@@ -658,13 +663,44 @@ function ResultSheet({ state, players, me, toast, replay }) {
   );
 }
 
+/** 승자에게는 폭죽, 나머지에게는 비 */
+function EndFx({ win }) {
+  const n = win ? 16 : 40;
+  const items = useMemo(() => Array.from({ length: n }, (_, i) => ({
+    x: Math.random() * 100, d: Math.random() * (win ? 2.4 : 1.2), s: 0.6 + Math.random() * 0.7, h: Math.floor(Math.random() * 360), y: i % 2 ? 5 + Math.random() * 22 : 70 + Math.random() * 22, k: i,
+  })), [win, n]);
+  if (win) {
+    return (
+      <div className="endfx fireworks" aria-hidden="true">
+        {items.map((it) => (
+          <span key={it.k} className="fw" style={{ left: `${it.x}%`, top: `${it.y}%`, animationDelay: `${it.d}s`, '--hue': it.h, '--s': it.s }}>
+            {Array.from({ length: 12 }, (_, j) => <i key={j} style={{ '--a': `${j * 30}deg` }} />)}
+          </span>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="endfx rain" aria-hidden="true">
+      <span className="cloud">☁️</span>
+      {items.map((it) => <i key={it.k} style={{ left: `${it.x}%`, animationDelay: `${it.d}s`, animationDuration: `${0.6 + it.s * 0.5}s` }} />)}
+    </div>
+  );
+}
+
 function EndSheet({ state, me, players, toast, onLeave }) {
   const f = state.final;
   const isHost = state.hostId === me;
+  const iWon = f.ranking[0]?.id === me;
+  const inGame = !!players[me] && !players[me].spectator;
   const back = async () => { const r = await call('lobby'); if (r.error) toast(errText(r.error)); };
+  const again = async () => { const r = await call('rematch'); if (r.error) toast(errText(r.error)); };
   return (
-    <div className="sheet end" role="dialog" aria-label="최종 결과">
-      <h3>게임 종료</h3>
+    <>
+    {(inGame || iWon) && <EndFx win={iWon} />}
+    <div className="end-backdrop" />
+    <div className="sheet end popup" role="dialog" aria-modal="true" aria-label="최종 결과">
+      <h3>{iWon ? '🎉 우승!' : inGame ? '아쉬워요 · 다음엔 꼭!' : '게임 종료'}</h3>
       <p className="sub">{f.reason === 'round_cap' ? `라운드 상한(${state.settings.roundCap}) 도달` : `${state.settings.winScore}점 선착`}</p>
       <ol className="ranking">
         {f.ranking.map((r, i) => {
@@ -683,10 +719,12 @@ function EndSheet({ state, me, players, toast, onLeave }) {
         })}
       </ol>
       <div className="end-actions">
-        {isHost ? <button className="btn primary" onClick={back}>대기실로 (다시 하기)</button> : <p className="sub">방장이 다음 판을 열 수 있어요.</p>}
-        <button className="btn ghost" onClick={onLeave}>나가기</button>
+        <button className="btn primary" onClick={again}>다시 하기</button>
+        <button className="btn" onClick={onLeave}>나가기</button>
       </div>
+      <p className="end-note">누구든 [다시 하기]를 누르면 같은 설정으로 새 게임이 바로 시작돼요.{isHost && <> <button className="link" onClick={back}>설정 바꾸러 대기실로</button></>}</p>
     </div>
+    </>
   );
 }
 

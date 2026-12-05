@@ -150,8 +150,16 @@ export class Room {
     return null;
   }
 
-  start(pid) {
-    if (pid !== this.hostId) return 'not_host';
+  /** 게임 종료 화면에서 누구든 '다시 하기' → 같은 설정으로 바로 새 게임 */
+  rematch(pid) {
+    const p = this.players.get(pid);
+    if (this.phase !== PHASE.END) return 'bad_phase';
+    if (!p) return 'not_in_room';
+    return this.start(pid, true);
+  }
+
+  start(pid, anyone = false) {
+    if (!anyone && pid !== this.hostId) return 'not_host';
     if (this.phase !== PHASE.LOBBY && this.phase !== PHASE.END) return 'bad_phase';
     // 관전자를 플레이어로 (최대 6명)
     let n = 0;
@@ -160,12 +168,14 @@ export class Room {
       p.spectator = !(p.connected && n < MAX_PLAYERS);
       if (!p.spectator) n++;
       p.score = 0; p.fails = 0; p.wins = 0;
+      p.undoLeft = 1; // 되돌리기 아이템: 게임마다 1개
     }
     if (n < (this.solo ? 1 : 2)) return 'need_two';
     this.round = 0;
     this.final = null;
     // 대기실에서 미리 만들어 둔 첫 문제가 있으면 그 탑으로 시작 (대기 0초)
-    this.stacks = this.firstStacks || randomStart();
+    this.stacks = this.firstStacks || randomStart(Math.random, this.settings.difficulty);
+    this.recent = [];
     this.firstStacks = null;
     this.nextRound();
     return null;
@@ -197,13 +207,15 @@ export class Room {
     let prob = null;
     try {
       prob = await this.solveNext();
-      if (!prob) { this.stacks = randomStart(); prob = await solveInWorker(this.stacks, this.settings.difficulty); }
+      if (!prob) { this.stacks = randomStart(Math.random, this.settings.difficulty); prob = await solveInWorker(this.stacks, this.settings.difficulty, this.recent); }
     } catch (e) {
       console.error('solver failed', e);
     }
     if (token !== this.seq || this.phase !== PHASE.PREPARE) return; // 그 사이 방이 바뀜
-    if (!prob) { this.stacks = randomStart(); return this.nextRound(); }
+    if (!prob) { this.stacks = randomStart(Math.random, this.settings.difficulty); return this.nextRound(); }
     this.problem = prob;
+    // 최근 6문제는 다시 내지 않기 (같은 문제가 되풀이되지 않게)
+    this.recent = [...(this.recent || []), `${prob.floors}:${prob.target}`].slice(-6);
     this.roundStart = this.stacks.map((s) => s.slice());
     this.setPhase(PHASE.REVEAL, ms('reveal'));
     this.broadcast();
@@ -217,7 +229,7 @@ export class Room {
 
   /** 대기실에 있는 동안 첫 문제를 미리 만든다 (난이도가 바뀌면 다시) */
   prepareFirst() {
-    this.firstStacks = randomStart();
+    this.firstStacks = randomStart(Math.random, this.settings.difficulty);
     const keep = this.stacks;
     this.stacks = this.firstStacks;
     this.startPrefetch();
@@ -226,17 +238,17 @@ export class Room {
 
   /** 판정 화면이 떠 있는 동안 탑은 더 바뀌지 않으니, 다음 문제를 미리 만들기 시작한다 (느린 서버에서 대기 시간 숨기기) */
   startPrefetch() {
-    const key = JSON.stringify([this.stacks, this.settings.difficulty]);
-    const promise = solveInWorker(this.stacks, this.settings.difficulty).catch(() => null);
+    const key = JSON.stringify([this.stacks, this.settings.difficulty, this.recent || []]);
+    const promise = solveInWorker(this.stacks, this.settings.difficulty, this.recent || []).catch(() => null);
     this.prefetch = { key, promise };
   }
 
   solveNext() {
-    const key = JSON.stringify([this.stacks, this.settings.difficulty]);
+    const key = JSON.stringify([this.stacks, this.settings.difficulty, this.recent || []]);
     const pf = this.prefetch;
     this.prefetch = null;
     if (pf && pf.key === key) return pf.promise;
-    return solveInWorker(this.stacks, this.settings.difficulty);
+    return solveInWorker(this.stacks, this.settings.difficulty, this.recent || []);
   }
 
   voidRound() {
@@ -376,6 +388,23 @@ export class Room {
     else if (this.challenge.used >= this.challenge.limit) {
       this.judge(done !== -1, done !== -1 ? 'complete' : 'not_complete', done); return null;
     }
+    this.broadcast();
+    return null;
+  }
+
+  /** 되돌리기 아이템 (게임마다 1개): 방금 둔 수를 무르고 쓴 수도 하나 돌려받음 */
+  undo(pid) {
+    const c = this.challenge;
+    const p = this.players.get(pid);
+    if (this.phase !== PHASE.CHALLENGE || c?.pid !== pid || !p) return 'bad_phase';
+    if (!c.hist.length) return 'nothing_to_undo';
+    if (!(p.undoLeft > 0)) return 'no_undo_item';
+    this.stacks = c.hist.pop();
+    c.used--;
+    c.log.pop();
+    p.undoLeft--;
+    this.preview = null;
+    this.io.to(this.code).emit('fx', { type: 'undo' });
     this.broadcast();
     return null;
   }
@@ -531,7 +560,7 @@ export class Room {
         const p = this.players.get(id);
         return {
           id: p.id, num: p.num, nick: p.nick, score: p.score, fails: p.fails,
-          connected: p.connected, spectator: p.spectator,
+          connected: p.connected, spectator: p.spectator, undoLeft: p.undoLeft ?? 1,
         };
       }),
       stacks: this.stacks,

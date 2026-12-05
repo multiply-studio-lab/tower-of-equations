@@ -107,7 +107,7 @@ export default function Lobby({ state, me, onLeave, toast }) {
 
 function Seg({ label, value, options, onChange, disabled }) {
   return (
-    <div className="seg-row" data-coach={label}>
+    <div className={`seg-row ${options.length > 4 ? "many" : ""}`} data-coach={label}>
       <span className="seg-label">{label}</span>
       <div className="seg" role="radiogroup" aria-label={label}>
         {options.map(([v, text]) => (

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  evalTower, validateMove, applyMove, findComplete, randomStart, makeRng, blockLabel, BLOCK_COUNT,
+  evalTower, validateMove, applyMove, findComplete, randomStart, has7, makeRng, blockLabel, BLOCK_COUNT,
 } from '../shared/game.js';
 import { analyze, minMoves, makeProblem, pathTo } from '../shared/solver.js';
 
@@ -76,7 +76,7 @@ test('마지막 1수 스캔 결과 = 그 깊이까지 직접 저장한 BFS 결�
 
 test('출제: 해답 경로를 실제로 따라가면 완성되고, 더 짧은 해는 없다', () => {
   const rng = makeRng(42);
-  for (const diff of ['kids', 'easy', 'normal', 'hard']) {
+  for (const diff of ['kids', 'beginner', 'easy', 'normal', 'hard']) {
     const st = randomStart(rng);
     const p = makeProblem(st, diff, rng);
     assert.ok(p, diff);
@@ -129,4 +129,26 @@ test('어린이: 2~3층, 타깃 20 이하, 대부분 1수', () => {
   }
   assert.ok(n >= 95, `어린이 문제 ${n}/100`);
   assert.ok(one / n > 0.6, `1수 비율 ${one}/${n}`);
+});
+
+test('어린이: 7이 들어간 블록 없이 12개, 초급: 16개', () => {
+  const rng = makeRng(3);
+  for (let t = 0; t < 50; t++) {
+    const k = randomStart(rng, 'kids').flat();
+    assert.equal(k.length, 12);
+    assert.ok(!k.some(has7), '7 블록이 있음');
+    const p = makeProblem(randomStart(rng, 'kids'), 'kids', rng);
+    assert.ok(p && p.solution.length >= 1);
+    assert.equal(randomStart(rng, 'beginner').flat().length, 16);
+  }
+});
+
+test('최근 문제는 다시 내지 않음', () => {
+  const rng = makeRng(11);
+  const st = randomStart(rng, 'beginner');
+  const a = makeProblem(st, 'beginner', rng);
+  for (let t = 0; t < 20; t++) {
+    const b = makeProblem(st, 'beginner', rng, [`${a.floors}:${a.target}`]);
+    assert.notEqual(`${b.floors}:${b.target}`, `${a.floors}:${a.target}`);
+  }
 });

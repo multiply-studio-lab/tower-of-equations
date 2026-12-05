@@ -128,8 +128,12 @@ export function makeRng(seed) {
 }
 
 /** 16블록을 섞어 각 자리에 1~7개씩 무작위로 나눠 쌓는다. */
-export function randomStart(rng = Math.random) {
-  const ids = Array.from({ length: BLOCK_COUNT }, (_, i) => i);
+/** 7이 들어간 블록 (어린이 난이도에서 뺌) */
+export const has7 = (id) => (id & 3) === 3;
+/** @param {Function} rng @param {string} [difficulty] 어린이면 7 블록 없이 */
+export function randomStart(rng = Math.random, difficulty) {
+  const no7 = !!DIFFICULTY[difficulty]?.no7;
+  const ids = Array.from({ length: BLOCK_COUNT }, (_, i) => i).filter((id) => !no7 || !has7(id));
   for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [ids[i], ids[j]] = [ids[j], ids[i]];
@@ -137,7 +141,7 @@ export function randomStart(rng = Math.random) {
   let h;
   do {
     h = [0, 0, 0, 0].map(() => 1 + Math.floor(rng() * 7));
-  } while (h[0] + h[1] + h[2] + h[3] !== BLOCK_COUNT);
+  } while (h[0] + h[1] + h[2] + h[3] !== ids.length);
   const stacks = [];
   let p = 0;
   for (const n of h) { stacks.push(ids.slice(p, p + n)); p += n; }
@@ -147,8 +151,10 @@ export function randomStart(rng = Math.random) {
 // ---------- 난이도 ----------
 
 export const DIFFICULTY = {
-  // 어린이: 2~3층 낮은 탑, 타깃 넘버 20 이하, 되도록 1수 (1수 문제가 없을 때만 2수)
-  kids: { label: '어린이', floors: [2, 3], moves: [1, 2], maxTarget: 20 },
+  // 어린이: 초급과 같고, 7이 들어간 블록(7·+7·−7·×7)을 빼고 12개로
+  kids: { label: '어린이', floors: [2, 3], moves: [1, 2], maxTarget: 20, no7: true },
+  // 초급: 2~3층 낮은 탑, 타깃 넘버 20 이하, 되도록 1수 (1수 문제가 없을 때만 2수)
+  beginner: { label: '초급', floors: [2, 3], moves: [1, 2], maxTarget: 20 },
   easy: { label: '쉬움', floors: [3, 4, 5], moves: [1, 2] },
   normal: { label: '보통', floors: [3, 4, 5, 6], moves: [3, 4] },
   // 어려움: 3수 이하로는 절대 안 풀리고(정확히 확인), 6~7수짜리 해답이 있는 문제

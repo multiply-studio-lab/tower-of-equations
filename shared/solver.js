@@ -197,7 +197,7 @@ export function minMoves(start, floors, target) {
   return e ? { depth: e.depth, moves: pathTo(nodes, e) } : null;
 }
 
-const ORDER = ['hard', 'normal', 'easy', 'kids'];
+const ORDER = ['hard', 'normal', 'easy', 'beginner', 'kids'];
 
 /** 층수를 먼저 고르게(후보가 있는 층수 중 균등) 뽑고, 그 층수 안에서 후보를 뽑는다 → 낮은 층만 몰리지 않게 */
 function pickByFloor(cands, rng) {
@@ -216,16 +216,19 @@ function pickByFloor(cands, rng) {
  *   4수로 찾았으면 최소가 정확히 4수다.
  * @returns {{target:number, floors:number, minMoves:number, exact:boolean, solution:object[], difficulty:string, ms:number}|null}
  */
-export function makeProblem(start, difficulty = 'normal', rng = Math.random) {
+/** @param {string[]} [avoid] 최근에 낸 문제 키 `${floors}:${target}` — 되도록 다시 내지 않음 */
+export function makeProblem(start, difficulty = 'normal', rng = Math.random, avoid = []) {
   const t0 = Date.now();
   const maxMoves = DIFFICULTY[difficulty].moves[1];
   const { table, nodes } = analyze(start, Math.min(2, Math.max(1, maxMoves - 1)), true);
   const exactUpTo = Math.min(3, maxMoves); // 표가 정확한 범위
   // 어린이에 맞는 문제가 없으면 쉬움으로
-  const tries = difficulty === 'kids' ? ['kids', 'easy'] : ORDER.slice(ORDER.indexOf(difficulty), ORDER.indexOf('easy') + 1);
+  const tries = difficulty === 'kids' ? ['kids', 'beginner', 'easy'] : difficulty === 'beginner' ? ['beginner', 'easy']
+    : ORDER.slice(ORDER.indexOf(difficulty), ORDER.indexOf('easy') + 1);
+  const recent = new Set(avoid);
   for (const dk of tries) {
     const cfg = DIFFICULTY[dk];
-    const cands = [];
+    let cands = [];
     if (cfg.moves[0] <= exactUpTo) {
       for (const [k, e] of table) {
         const [f, v] = k.split(':').map(Number);
@@ -240,13 +243,16 @@ export function makeProblem(start, difficulty = 'normal', rng = Math.random) {
       for (const c of found) cands.push({ ...c, exact: c.path.length === 4 });
     }
     if (!cands.length) continue;
+    // 최근에 낸 문제(같은 층수·타깃 넘버)는 빼기. 남는 게 없으면 그대로
+    const fresh = cands.filter((x) => !recent.has(`${x.f}:${x.v}`));
+    if (fresh.length) cands = fresh;
     // 어려움은 찾은 해가 긴 것(6~7수)을 먼저
     let list = cands;
     if (dk === 'hard') { const long = cands.filter((x) => x.path.length >= 6); if (long.length) list = long; }
     else {
       // 수 길이별로 고르게 (짧은 해가 훨씬 많아서 그냥 뽑으면 한쪽으로 몰림)
       const lens = [...new Set(cands.map((x) => x.path.length))];
-      const L = dk === 'kids' ? Math.min(...lens) : lens[Math.floor(rng() * lens.length)];
+      const L = (dk === 'kids' || dk === 'beginner') ? Math.min(...lens) : lens[Math.floor(rng() * lens.length)];
       list = cands.filter((x) => x.path.length === L);
     }
     const c = pickByFloor(list, rng);
