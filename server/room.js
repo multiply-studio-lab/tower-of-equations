@@ -169,6 +169,7 @@ export class Room {
       if (!p.spectator) n++;
       p.score = 0; p.fails = 0; p.wins = 0;
       p.undoLeft = 1; // 되돌리기 아이템: 게임마다 1개
+      p.plusLeft = 1; // 1수 추가 아이템: 게임마다 1개
     }
     if (n < (this.solo ? 1 : 2)) return 'need_two';
     this.round = 0;
@@ -409,6 +410,19 @@ export class Room {
     return null;
   }
 
+  /** 1수 추가 아이템 (게임마다 1개): 이번 도전에서 쓸 수를 하나 늘림 (늘어난 수를 정확히 써야 성공) */
+  plusOne(pid) {
+    const c = this.challenge;
+    const p = this.players.get(pid);
+    if (this.phase !== PHASE.CHALLENGE || c?.pid !== pid || !p || c.limit == null) return 'bad_phase';
+    if (!(p.plusLeft > 0)) return 'no_plus_item';
+    c.limit++;
+    p.plusLeft--;
+    this.io.to(this.code).emit('fx', { type: 'plus' });
+    this.broadcast();
+    return null;
+  }
+
   /** 연습: 처음 모습으로 */
   restart(pid) {
     const c = this.challenge;
@@ -560,7 +574,7 @@ export class Room {
         const p = this.players.get(id);
         return {
           id: p.id, num: p.num, nick: p.nick, score: p.score, fails: p.fails,
-          connected: p.connected, spectator: p.spectator, undoLeft: p.undoLeft ?? 1,
+          connected: p.connected, spectator: p.spectator, undoLeft: p.undoLeft ?? 1, plusLeft: p.plusLeft ?? 1,
         };
       }),
       stacks: this.stacks,

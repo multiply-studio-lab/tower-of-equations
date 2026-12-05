@@ -1187,3 +1187,8 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .settings .seg-row.many { flex-direction: column; align-items: stretch; gap: .3rem; }
 .settings .seg-row.many .seg button { flex: 1 1 0; min-width: 0; padding-left: .1rem; padding-right: .1rem; white-space: nowrap; }
 .settings .seg-row.many .seg-label { flex: none; width: auto; }
+.btn.item-plus { background: #dff7e9; color: #0d6b3a; box-shadow: 0 4px 0 #8fd9ae; }
+.btn.item-plus .item-count { background: #19b56a; }
+.move-row { flex-wrap: wrap; }
+.move-row .btn.item-undo, .move-row .btn.ghost.small { min-height: 36px; padding: .3rem .7rem; font-size: .85rem; }
+@media (max-height: 560px) { .ch-row .msg { font-size: .78rem; line-height: 1.3; } .move-row { gap: .35rem; } }

@@ -561,6 +561,9 @@ function ActionBar({ state, me, meP, players, left, toast, sel, dest, setDest, f
                 <button className={`btn item-undo ${(meP?.undoLeft ?? 1) > 0 && ch.used > 0 ? '' : 'used'}`} disabled={!((meP?.undoLeft ?? 1) > 0) || !ch.used}
                   aria-label={(meP?.undoLeft ?? 1) > 0 ? '되돌리기 아이템 1개 남음: 방금 둔 수를 무르고 수도 돌려받아요' : '되돌리기 아이템을 썼어요'}
                   onClick={() => act('undo')}>↶ 되돌리기 <span className="item-count">{(meP?.undoLeft ?? 1) > 0 ? '×1' : '다 씀'}</span></button>
+                <button className={`btn item-undo item-plus ${(meP?.plusLeft ?? 1) > 0 ? '' : 'used'}`} disabled={!((meP?.plusLeft ?? 1) > 0)}
+                  aria-label={(meP?.plusLeft ?? 1) > 0 ? '1수 추가 아이템 1개 남음: 이번 도전에서 쓸 수를 하나 늘려요' : '1수 추가 아이템을 썼어요'}
+                  onClick={() => act('plus')}>＋1수 <span className="item-count">{(meP?.plusLeft ?? 1) > 0 ? '×1' : '다 씀'}</span></button>
                 <button className="btn ghost small" onClick={() => { if (confirm(`포기하면 −${stake}점이에요. 포기할까요?`)) act('giveUp'); }}>포기</button>
               </>}
             </div>

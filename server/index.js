@@ -132,6 +132,7 @@ io.on('connection', (socket) => {
   roomAction('giveUp', (r, pid) => r.giveUp(pid));
   roomAction('restart', (r, pid) => r.restart(pid));
   roomAction('undo', (r, pid) => r.undo(pid));
+  roomAction('plus', (r, pid) => r.plusOne(pid));
   roomAction('rematch', (r, pid) => r.rematch(pid));
   roomAction('confirm', (r, pid) => r.confirm(pid));
   roomAction('lobby', (r, pid) => r.backToLobby(pid));

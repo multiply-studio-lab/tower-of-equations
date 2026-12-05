@@ -208,3 +208,22 @@ test('되돌리기 아이템: 게임마다 1개, 수도 하나 돌려받음', as
   assert.equal((await call(a, 'undo')).error, 'no_undo_item');
   a.disconnect();
 });
+
+test('1수 추가 아이템: 게임마다 1개, 쓸 수가 하나 늘어남', async () => {
+  const a = client();
+  await call(a, 'create', { nick: '솔로', solo: true });
+  await call(a, 'settings', { difficulty: 'beginner' });
+  assert.ok((await call(a, 'start')).ok);
+  const st = await waitState(a, (s) => s.phase === 'buzz');
+  assert.equal(st.players[0].plusLeft, 1);
+  assert.equal((await call(a, 'plus')).error, 'bad_phase');
+  await call(a, 'buzz');
+  await waitState(a, (s) => s.phase === 'declare');
+  await call(a, 'declare', { n: 2 });
+  await waitState(a, (s) => s.phase === 'challenge');
+  assert.ok((await call(a, 'plus')).ok);
+  const s1 = await waitState(a, (s) => s.challenge.limit === 3);
+  assert.equal(s1.players[0].plusLeft, 0);
+  assert.equal((await call(a, 'plus')).error, 'no_plus_item');
+  a.disconnect();
+});

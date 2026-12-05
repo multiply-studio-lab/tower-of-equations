@@ -34,6 +34,7 @@ export const ERRORS = {
   not_host: '방장만 할 수 있어요.',
   nothing_to_undo: '되돌릴 수가 없어요.',
   no_undo_item: '되돌리기 아이템을 이미 썼어요.',
+  no_plus_item: '1수 추가 아이템을 이미 썼어요.',
   need_two: '2명 이상 있어야 시작할 수 있어요.',
   bad_phase: '지금은 할 수 없어요.',
   spectator: '관전 중에는 참여할 수 없어요.',
